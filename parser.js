@@ -1902,6 +1902,8 @@ function getTextCleanupOpts(){
     mergeShort:   el('optMergeShortLines')?.checked===true,
     symbols:      el('optNormalizeSymbols')?.checked===true,
     quoteStyle:   el('optQuoteStyle')?.value||'keep',
+    spellFix:     el('optSpellFix')?.checked===true,
+    spellSkip:    (el('optSpellSkip')?.value||'').split(',').map(s=>s.trim()).filter(Boolean),
   };
 }
 

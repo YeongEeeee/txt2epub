@@ -84,12 +84,13 @@ function saveExtraSettings(){
 
 // ★ Phase 13: 본문 정리 옵션 저장·복원 (체크박스·선택·사용자 정규식)
 const _CLEANUP_CHECKS=['optNoiseFilter','optNoise_author','optNoise_promo','optNoise_url','optNoise_notice',
-  'optHardWrap','optNormalizeSymbols','optSceneBreak'];
+  'optHardWrap','optNormalizeSymbols','optSceneBreak','optSpellFix'];
 function _readCleanupSettings(){
   const o={};
   _CLEANUP_CHECKS.forEach(id=>{ const el=document.getElementById(id); if(el) o[id]=el.checked; });
   o.optQuoteStyle=document.getElementById('optQuoteStyle')?.value||'keep';
   o.optNoiseCustom=(document.getElementById('optNoiseCustom')?.value||'').slice(0,4000);
+  o.optSpellSkip=(document.getElementById('optSpellSkip')?.value||'').slice(0,500);
   return o;
 }
 function _applyCleanupSettings(o){
@@ -99,7 +100,10 @@ function _applyCleanupSettings(o){
   if(qs&&['keep','curly','straight'].includes(o.optQuoteStyle)) qs.value=o.optQuoteStyle;
   const nc=document.getElementById('optNoiseCustom');
   if(nc&&typeof o.optNoiseCustom==='string') nc.value=o.optNoiseCustom;
+  const sk=document.getElementById('optSpellSkip');
+  if(sk&&typeof o.optSpellSkip==='string') sk.value=o.optSpellSkip;
   _syncNoisePanel();
+  _syncSpellPanel();
 }
 // ★ Phase 14: 리더기 프로필 설명 (표지 최대 높이·다크 모드 CSS·삽화 형식)
 function _syncReaderProfileDesc(){
@@ -141,6 +145,7 @@ function renderCleanupDiff(){
   if(d.stats.noise) parts.push('잡음 줄 '+d.stats.noise+'줄 제외');
   if(d.stats.wrap) parts.push('줄바꿈 '+d.stats.wrap+'곳 이음');
   if(d.stats.symbols) parts.push('기호 '+d.stats.symbols+'줄 정리');
+  if(d.stats.spell) parts.push('맞춤법 '+d.stats.spell+'곳 ('+Object.entries(d.stats.spellWords||{}).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([w,n])=>w+' '+n).join(' · ')+')');
   const head=d.changed
     ? `바뀐 챕터 ${d.changed} / ${d.total}`+(parts.length?' · '+parts.join(' · '):'')+` · ${ms}ms`
     : '켜 둔 정리 옵션으로는 바뀌는 곳이 없어요'+(opts.hardWrap&&!d.stats.wrapInfo?' (고정 폭 줄바꿈이 감지되지 않음)':'');
@@ -149,6 +154,13 @@ function renderCleanupDiff(){
     d.hunks.map(h=>`<section class="cdiff-hunk"><h4>${escHtml(h.title||'(제목 없음)')}</h4>`+
       h.rows.map(r=>r.t==='gap'?'<div class="cdiff-gap" aria-hidden="true">⋯</div>':_cdiffLine(r)).join('')+`</section>`).join('')+
     (d.truncated?`<div class="cdiff-more">… 바뀐 챕터 ${d.truncated}개 더 (처음 30개만 표시)</div>`:'');
+}
+
+// 맞춤법 자동 수정을 켰을 때만 예외 표기 입력란 표시
+function _syncSpellPanel(){
+  const on=document.getElementById('optSpellFix')?.checked===true;
+  const panel=document.getElementById('optSpellPanel');
+  setShown(panel,on);
 }
 
 function _syncNoisePanel(){

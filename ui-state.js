@@ -882,6 +882,7 @@ function _spawnDropConfetti(container){
     saveReaderProfile: () => { typeof saveExtraSettings==='function'&&saveExtraSettings(); typeof _syncReaderProfileDesc==='function'&&_syncReaderProfileDesc(); typeof updateCssPreview==='function'&&updateCssPreview(); },
     // ★ Phase 13: 잡음 줄 제외 토글 — 저장 + 세부 항목 표시 전환
     saveCleanupNoise: () => { typeof saveExtraSettings==='function'&&saveExtraSettings(); typeof _syncNoisePanel==='function'&&_syncNoisePanel(); },
+    saveCleanupSpell: () => { typeof saveExtraSettings==='function'&&saveExtraSettings(); typeof _syncSpellPanel==='function'&&_syncSpellPanel(); },
     // ★ Phase 27: 변환 화면 폰트 선택 → #cssFont 반영
     pickConvFont: (el) => { typeof pickConvFont==='function'&&pickConvFont(el); },
     // ★ Phase 34: EPUB 미리보기 — 문서 고르기

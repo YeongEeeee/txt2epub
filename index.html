@@ -904,6 +904,15 @@
       <div><label for="optNormalizeSymbols">기호 정리</label><small>... · . . . · ‥ → … 로 통일하고 따옴표 스타일을 맞춰요</small></div>
       <label class="sw"><input type="checkbox" id="optNormalizeSymbols" data-input-action="saveExtraSettings"><span class="sw-slider" aria-hidden="true"></span></label>
     </div>
+    <!-- ★ 맞춤법 자동 수정 — 내장 사전 (parser.js SPELL_RULES) · 대사 속 말투는 그대로 -->
+    <div class="toggle-row">
+      <div><label for="optSpellFix">맞춤법 자동 수정</label><small>됬→됐 · 몇일→며칠처럼 확실한 표기 실수만 고쳐요 · 대사 속 말투(할께요 등)는 그대로</small></div>
+      <label class="sw"><input type="checkbox" id="optSpellFix" data-input-action="saveCleanupSpell"><span class="sw-slider" aria-hidden="true"></span></label>
+    </div>
+    <div id="optSpellPanel" class="opt-subpanel" hidden>
+      <label for="optSpellSkip" class="opt-sub-label">고치지 않을 표기 — 쉼표로 구분</label>
+      <input class="inp u-fs-sm" id="optSpellSkip" spellcheck="false" placeholder="예: 금새, 웬지" data-input-action="saveExtraSettings">
+    </div>
     <div class="toggle-row">
       <div><label for="optQuoteStyle">따옴표 스타일</label><small>기호 정리를 켰을 때 적용 · 「」『』도 함께 바뀌어요</small></div>
       <select id="optQuoteStyle" class="opt-select" data-input-action="saveExtraSettings">

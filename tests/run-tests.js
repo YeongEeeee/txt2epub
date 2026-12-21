@@ -2041,6 +2041,13 @@ async function main(){
     const t0 = Date.now(); const bigRes = clean(big, { spellFix: true }); const bigMs = Date.now() - t0;
     check('[맞춤법] 10만 줄 1.5초 이내', bigMs < 1500 && bigRes.stats.spell > 80000, bigMs + 'ms');
     console.log(`  · 맞춤법 10만 줄 ${bigMs}ms (고친 곳 ${bigRes.stats.spell})`);
+    // 32-2. 설정 UI · 저장 · 전후 비교 연결
+    const html = read('index.html'), st = read('settings.js'), ui = read('ui-state.js'), ps = read('parser.js');
+    check('[맞춤법] 설정 토글·예외 입력', /id="optSpellFix" data-input-action="saveCleanupSpell"/.test(html) && /<div id="optSpellPanel" class="opt-subpanel" hidden>/.test(html) && /id="optSpellSkip"[^>]*data-input-action="saveExtraSettings"/.test(html));
+    check('[맞춤법] 옵션 읽기', /spellFix:\s*el\('optSpellFix'\)\?\.checked===true/.test(ps) && /spellSkip:\s*\(el\('optSpellSkip'\)\?\.value\|\|''\)\.split\(','\)/.test(ps));
+    check('[맞춤법] 저장·복원', /'optSpellFix'/.test((st.match(/const _CLEANUP_CHECKS=\[[^\]]*\]/) || [''])[0]) && /o\.optSpellSkip=/.test(st) && /optSpellSkip/.test((st.match(/function _applyCleanupSettings[\s\S]*?\n\}/) || [''])[0]));
+    check('[맞춤법] 전후 비교 머리줄', /d\.stats\.spell\) parts\.push\('맞춤법 '/.test(st));
+    check('[맞춤법] EventDelegate', /saveCleanupSpell:/.test(ui) && /_syncSpellPanel/.test(ui));
   }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');
