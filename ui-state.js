@@ -1069,6 +1069,7 @@ function setupEventDelegate(){
     resetConvertCover: () => typeof resetConvertCover==='function'&&resetConvertCover(),
     resetBatchAll: () => typeof resetBatchAll==='function'&&resetBatchAll(),
     resetBatchTxt: () => typeof resetBatchTxt==='function'&&resetBatchTxt(),
+    resetBatchEpub: () => typeof resetBatchEpub==='function'&&resetBatchEpub(),   // ★ EPUB 검수
     resetBatchCover: () => typeof resetBatchCover==='function'&&resetBatchCover(),
     resetEditAll:  () => typeof resetEditAll==='function'&&resetEditAll(),
     resetEditEpub: () => typeof resetEditEpub==='function'&&resetEditEpub(),

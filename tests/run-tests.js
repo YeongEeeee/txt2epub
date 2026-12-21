@@ -1939,8 +1939,8 @@ async function main(){
         && /if\(!opts\?\.query && typeof window\.clearBatchCoverTarget === 'function'\) window\.clearBatchCoverTarget\(\);/.test(cs)
         && /data-action="findMissingBatchCovers" hidden>/.test(html) && /findMissingBatchCovers: \(\) =>/.test(ui));
       check('[편의] 실패한 파일만 다시: 성공 결과 유지 · 그 파일들만 · 실패 목록 갱신 · 버튼(index.html) · 위임',
-        /async function startBatch\(onlyIdx\)\{/.test(conv) && /B\.results=retry\?\(B\.results\|\|\[\]\)\.filter\(r=>!idxs\.includes\(r\.idx\)\):\[\];/.test(conv)
-        && /failed\.push\(i\);/.test(conv) && /setShown\(retryBtn, B\.failedIdx\.length>0\);/.test(conv) && /id="batchRetryBtn" data-action="retryFailedBatch" hidden>/.test(html) && /retryFailedBatch:       \(\) =>/.test(ui));
+        /async function startBatch\(onlyIdx, onlyEpubIdx\)\{/.test(conv) && /B\.results=retry\?\(B\.results\|\|\[\]\)\.filter\(r=>!idxs\.includes\(r\.idx\)&&!eKeys\.includes\(r\.idx\)\):\[\];/.test(conv)
+        && /failed\.push\(i\);/.test(conv) && /const failAll=B\.failedIdx\.length\+\(B\.failedEpubIdx\|\|\[\]\)\.length;/.test(conv) && /setShown\(retryBtn, failAll>0\);/.test(conv) && /id="batchRetryBtn" data-action="retryFailedBatch" hidden>/.test(html) && /retryFailedBatch:       \(\) =>/.test(ui));
       check('[편의] 제목·작가 직접 고치기: 입력칸(data-input-action) · 변환은 고친 값 우선 · 완료 알림',
         /data-input-action="setBatchMeta" data-idx="'\+i\+'" data-field="title"/.test(conv) && /const \{title,author\}=_batchMetaFor\(i\);/.test(conv) && /setBatchMeta:         \(el\) =>/.test(ui)
         && /function _sendBatchNotif\(ok, total\)\{/.test(stt) && /_sendBatchNotif\(okNow, total\);/.test(conv));
@@ -2198,6 +2198,24 @@ async function main(){
     check('[검수카드] 이벤트 연결', /epubAuditWord:/.test(uiJs) && /epubAuditShow:/.test(uiJs) && /fixEditEpubSpelling:/.test(uiJs));
     check('[검수카드] 카드 마크업은 DOM API만 (innerHTML 0)', !/innerHTML/.test(au));
     check('[검수카드] 받은 파일 Object URL 해제', /URL\.revokeObjectURL/.test(edJs.slice(edJs.indexOf('async function fixEditEpubSpelling'))));
+    // 33-3. 일괄 변환 — EPUB은 'EPUB 검수' 목록 → 변환하면 맞춤법 고친 EPUB (고칠 곳 없으면 결과에 넣지 않음)
+    {
+      const cvB = readRoot('convert.js'), coB = readRoot('core.js'), hB = readRoot('index.html'), uB = readRoot('ui-state.js');
+      let BS = null, EN = null;
+      try {
+        const cE = sandbox('convert.js', ['batchBottomStatus', 'batchEpubResultName'], { epubSpellFixName: A('epubSpellFixName') });
+        BS = vm.runInContext('batchBottomStatus', cE); EN = vm.runInContext('batchEpubResultName', cE);
+      } catch (x) { BS = null; }
+      check('[일괄EPUB] 하단 바 — EPUB만 있어도 변환 가능 · 개수 합산', !!BS && eq(BS({ total: 0 }, 2), { text: 'EPUB 검수 2', tone: 'ok', btn: '2개 변환 시작' }) && BS({ total: 3, ready: 3 }, 2).text === '준비 3 · EPUB 검수 2' && BS({ total: 3, ready: 3 }, 2).btn === '5개 변환 시작' && eq(BS({ total: 0 }), { text: '파일 없음', tone: 'none', btn: '일괄 변환 시작' }), BS ? JSON.stringify(BS({ total: 0 }, 2)) : 'load');
+      check('[일괄EPUB] 결과 이름 — 원래이름_맞춤법.epub · 겹치면 (2)', !!EN && EN('작품.EPUB', 'e0', []) === '작품_맞춤법.epub' && EN('작품.epub', 'e1', [{ name: '작품_맞춤법.epub', idx: 'e0' }]) === '작품_맞춤법 (2).epub');
+      check('[일괄EPUB] 드롭존이 EPUB도 받음 · 문구', /id="batchTxtIn" accept="\.txt,\.epub,/.test(hB) && /<div class="dz-text">TXT·EPUB 파일 여러 개 드래그하거나 클릭<\/div>/.test(hB));
+      check('[일괄EPUB] 목록 자리 · 초기화 버튼', /<div id="batchEpubSec" hidden>[\s\S]*?<div id="batchEpubList"><\/div>/.test(hB) && /data-action="resetBatchEpub"/.test(hB) && /resetBatchEpub:/.test(uB));
+      check('[일괄EPUB] 상태 초기값', /epubFiles:\[\], epubAudit:\{\}, failedEpubIdx:\[\]/.test(coB));
+      check('[일괄EPUB] TXT 드롭 경로가 EPUB을 나눠 받음 · TXT 목록은 그대로', /const epubs=_all\.filter\(f=>\/\\\.epub\$\/i\.test\(f\?\.name\|\|''\)\);\n  if\(epubs\.length\) handleBatchEpub\(epubs\);/.test(cvB));
+      check('[일괄EPUB] TXT 없이 EPUB만 있어도 시작 · EPUB 루프는 맞춤법 고치기', /if\(!B\.txtFiles\.length&&!\(B\.epubFiles\|\|\[\]\)\.length\)/.test(cvB) && /const r=await fixEpubSpelling\(zip,\{skip:epubAuditOptions\(\)\.skip\}\);/.test(cvB) && /name:batchEpubResultName\(f\.name, 'e'\+i, B\.results\)/.test(cvB));
+      check('[일괄EPUB] 실패한 EPUB도 다시 · 전체 초기화는 EPUB도', /startBatch\(list, elist\)/.test(cvB) && /resetBatchTxt\(\);resetBatchCover\(\);resetBatchEpub\(\);/.test(cvB));
+      check('[일괄EPUB] 목록이 바뀌면 진행 중 검수 버림', /if\(seq!==_batchEpubSeq\) return;/.test(cvB));
+    }
     // 앱이 실제로 만든 EPUB은 검수 '이상 없음'(맞춤법 제외)
     const real = fs.readFileSync(path.join(OUT_DIR, '01_je_n_hwa.epub'));
     const ra = await A('auditEpubZip')(await JSZip.loadAsync(real), headOf(real), {});

@@ -393,13 +393,14 @@
   <div class="card">
     <div class="dz" id="batchTxtDrop">
       <svg class="dz-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="12" y2="17"/><polyline points="17 14 19 16 17 18"/></svg>
-      <div class="dz-text">TXT 파일 여러 개 드래그하거나 클릭</div>
-      <div class="dz-sub">파일마다 epub 하나씩 생성 · 파일명에서 제목/작가 자동 인식 · 표지 이미지를 함께 넣어도 이름으로 자동 매핑</div>
+      <div class="dz-text">TXT·EPUB 파일 여러 개 드래그하거나 클릭</div>
+      <div class="dz-sub">TXT는 파일마다 epub 생성 · 파일명에서 제목/작가 자동 인식 · 표지 이미지를 함께 넣어도 이름으로 자동 매핑 · EPUB은 검수 후 맞춤법을 고친 EPUB으로</div>
     </div>
-    <input type="file" id="batchTxtIn" accept=".txt,.jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.avif" multiple hidden>
+    <input type="file" id="batchTxtIn" accept=".txt,.epub,.jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.avif" multiple hidden>
     <div class="reset-bar" id="batchResetBar" hidden>
       <button class="btn-reset" data-action="resetBatchTxt">✕ TXT 파일 초기화</button>
       <button class="btn-reset" data-action="resetBatchCover">✕ 표지 이미지 초기화</button>
+      <button class="btn-reset" data-action="resetBatchEpub">✕ EPUB 파일 초기화</button>
       <button class="btn-reset danger" data-action="resetBatchAll">전체 초기화</button>
     </div>
     <!-- ★ Phase 38: 표지·공통 설정은 접기 — 파일을 넣으면 자동으로 닫혀 목록이 첫 화면에 올라옴 (요약은 접힌 줄에) -->
@@ -453,6 +454,11 @@
       </span>
     </div>
     <div id="batchList"></div>
+    <!-- ★ EPUB 검수: 일괄 변환에 넣은 EPUB — 자동 검수 · 변환하면 맞춤법 고친 EPUB (목차·구조는 확인할 항목만) -->
+    <div id="batchEpubSec" hidden>
+      <div class="sub-head">EPUB 검수 <span id="batchEpubHead" class="txt-meta-sm"></span></div>
+      <div id="batchEpubList"></div>
+    </div>
   </div>
 </div>
 <div class="prog-wrap" id="batchProgWrap">

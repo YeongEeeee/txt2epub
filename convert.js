@@ -2844,6 +2844,9 @@ function handleBatchTxt(files){
   const txts=_all.filter(f=>/\.txt$/i.test(f?.name||''));
   // ★ TXT 드롭존에 이미지가 섞여 오면 표지 맵으로 전달 (파일명 유사도 자동 매핑)
   const imgs=_all.filter(f=>_IMG_EXT_RX.test(f?.name||''));
+  // ★ EPUB 검수: EPUB은 따로 'EPUB 검수' 목록으로 (TXT 목록의 파일 번호 기준 상태를 건드리지 않음)
+  const epubs=_all.filter(f=>/\.epub$/i.test(f?.name||''));
+  if(epubs.length) handleBatchEpub(epubs);
   if(!txts.length){
     if(imgs.length) handleBatchCover(imgs);
     return;
@@ -2856,9 +2859,7 @@ function handleBatchTxt(files){
   B.analysis={};     // ★ Phase 35: 자동 사전 분석 결과도 파일 인덱스 기준 → 새 목록에서 폐기
   B.meta={};         // ★ Phase 39: 직접 고친 제목·작가도 파일 인덱스 기준
   B.failedIdx=[];
-  const dz=document.getElementById('batchTxtDrop');
-  dz.classList.add('ok','dz-slim');   // ★ Phase 38: 파일이 들어오면 드롭존은 한 줄로
-  dz.querySelector('.dz-text').textContent=`TXT ${txts.length}개 · 다른 파일로 바꾸려면 여기에 드롭`;
+  _updateBatchDropText();   // ★ Phase 38: 파일이 들어오면 드롭존은 한 줄로 (TXT·EPUB 개수)
   setShown(document.getElementById('batchResetBar'),true);
   // ★ Phase 38: 표지·공통 설정은 처음 파일을 넣을 때 한 번 접음 (목록이 첫 화면에) — 사용자가 다시 열면 그대로 둠
   const opt=document.getElementById('batchOptions');
@@ -2869,6 +2870,160 @@ function handleBatchTxt(files){
   if(imgs.length) handleBatchCover(imgs);
   // ★ Phase 35: '목차 확인'을 누르지 않아도 파일마다 감지 상태 배지 (이전: 파일 N개 = 클릭 N번)
   queueBatchAnalysis(B.txtFiles.map((_,i)=>i), {reset:true});
+}
+
+// ════════════════════════════════════════════════════════
+// ★ EPUB 검수 (일괄 변환) — EPUB은 'EPUB 검수' 목록 · 자동 검수(한 번에 1개) · 변환하면 맞춤법 고친 EPUB
+//   상태: B.epubFiles · B.epubAudit {[idx]: auditEpubZip 결과 | {error}} · B.failedEpubIdx
+//   카드: epub-audit.js renderEpubAuditCard (key 'b'+idx) — 맞춤법 고치기는 '일괄 변환' 버튼이 함
+// ════════════════════════════════════════════════════════
+let _batchEpubSeq=0;   // 목록이 바뀌면 진행 중인 검수 결과는 버림
+
+// 드롭존 문구 — 'TXT 3개 · EPUB 2개 · 다른 파일로 바꾸려면 여기에 드롭'
+function _updateBatchDropText(){
+  const dz=document.getElementById('batchTxtDrop');
+  if(!dz) return;
+  const nt=(B.txtFiles||[]).length, ne=(B.epubFiles||[]).length;
+  const label=dz.querySelector('.dz-text');
+  if(!nt&&!ne){ dz.className='dz'; if(label) label.textContent='TXT·EPUB 파일 여러 개 드래그하거나 클릭'; return; }
+  dz.classList.add('ok','dz-slim');
+  const parts=[];
+  if(nt) parts.push(`TXT ${nt}개`);
+  if(ne) parts.push(`EPUB ${ne}개`);
+  if(label) label.textContent=parts.join(' · ')+' · 다른 파일로 바꾸려면 여기에 드롭';
+}
+
+function handleBatchEpub(files){
+  const epubs=Array.from(files||[]).filter(f=>/\.epub$/i.test(f?.name||''));
+  if(!epubs.length) return;
+  _bStore.set({epubFiles:epubs.sort((a,b)=>sortKey(a.name)<sortKey(b.name)?-1:1), epubAudit:{}, failedEpubIdx:[]});
+  _clearBatchEpubCards();
+  setShown(document.getElementById('batchResetBar'),true);
+  setShown(document.getElementById('batchListSec'),true);
+  const opt=document.getElementById('batchOptions');
+  if(opt&&!_batchOptionsAutoClosed){ opt.open=false; _batchOptionsAutoClosed=true; }
+  _updateBatchDropText();
+  renderBatchEpubList();
+  _drainBatchEpubAudit();
+}
+
+// 결과 이름 — '작품.epub' → '작품_맞춤법.epub' · 같은 이름이 이미 있으면 ' (2)'
+function batchEpubResultName(name, key, results){
+  const base=epubSpellFixName(String(name||'').replace(/[\\/:*?"<>|]/g,'_')).replace(/\.epub$/,'');
+  const taken=new Set((results||[]).filter(r=>r.idx!==key).map(r=>r.name));
+  let out=base+'.epub', n=2;
+  while(taken.has(out)) out=`${base} (${n++}).epub`;
+  return out;
+}
+
+function _clearBatchEpubCards(){
+  const st=window._epubAudits;
+  if(st) Object.keys(st).forEach(k=>{ if(/^b\d+$/.test(k)) delete st[k]; });
+}
+
+async function _auditBatchEpubFile(f){
+  const ab=await fileToAB(f);
+  const zip=await JSZip.loadAsync(ab);
+  return auditEpubZip(zip, new Uint8Array(ab.slice(0,128)), epubAuditOptions());
+}
+
+// 차례로 검수 — 한 번에 1개 (큰 EPUB 여러 개를 동시에 메모리에 올리지 않게)
+async function _drainBatchEpubAudit(){
+  const seq=++_batchEpubSeq;
+  const files=B.epubFiles||[];
+  for(let i=0;i<files.length;i++){
+    if(seq!==_batchEpubSeq) return;
+    if((B.epubAudit||{})[i]) continue;
+    _renderBatchEpubRow(i, true);
+    let a=null;
+    try{ a=await _auditBatchEpubFile(files[i]); }
+    catch(e){ a={error:e?.message||'EPUB을 읽을 수 없어요'}; }
+    if(seq!==_batchEpubSeq) return;
+    _bStore.set({epubAudit:{...(B.epubAudit||{}), [i]:a}});
+    _renderBatchEpubRow(i, false);
+    _renderBatchEpubHead();
+    if(typeof yieldToMain==='function') await yieldToMain();
+  }
+}
+
+function renderBatchEpubList(){
+  const list=document.getElementById('batchEpubList');
+  if(!list) return;
+  const files=B.epubFiles||[];
+  setShown(document.getElementById('batchEpubSec'), files.length>0);
+  list.replaceChildren();
+  files.forEach((f,i)=>{
+    const mk=(tag, cls, id)=>{ const el=document.createElement(tag); if(cls) el.className=cls; if(id) el.id=id; return el; };
+    const item=mk('div','batch-item','be_'+i);
+    const hdr=mk('div','batch-header');
+    const main=mk('div','u-flex-1 u-minw-0');
+    const name=mk('div','item-title');
+    name.textContent=f.name; name.title=f.name;
+    const row=mk('div','u-row-wrap-6');
+    const st=mk('div','batch-status','best_'+i);
+    const chk=mk('span','batch-check','bechk_'+i);
+    chk.hidden=true;
+    row.append(st, chk);
+    main.append(name, row);
+    hdr.appendChild(main);
+    const host=mk('div','batch-epub-audit','beaud_'+i);
+    const prog=mk('div','batch-prog');
+    prog.appendChild(mk('div','u-w-0 batch-prog-bar','bepb_'+i));
+    item.append(hdr, host, prog);
+    list.appendChild(item);
+    _renderBatchEpubRow(i, !(B.epubAudit||{})[i]);
+  });
+  _renderBatchEpubHead();
+}
+
+function _renderBatchEpubRow(i, pending){
+  const st=document.getElementById('best_'+i);
+  const chk=document.getElementById('bechk_'+i);
+  const host=document.getElementById('beaud_'+i);
+  const a=(B.epubAudit||{})[i];
+  if(pending||!a){
+    if(st) st.textContent='검수 대기 중…';
+    setShown(chk,false);
+    host?.replaceChildren();
+    return;
+  }
+  if(a.error){
+    if(st) st.textContent=a.error;
+    if(chk){ chk.dataset.state='fail'; chk.textContent='읽기 실패'; setShown(chk,true); }
+    host?.replaceChildren();
+    return;
+  }
+  const issues=a.result.issues, sp=a.result.spell.count;
+  if(chk){ chk.dataset.state=issues?'warn':'ok'; chk.textContent=issues?('확인할 항목 '+issues+'건'):'이상 없음'; setShown(chk,true); }
+  if(st) st.textContent=sp?('맞춤법 '+sp.toLocaleString('ko-KR')+'곳 — 변환하면 고쳐요'):'맞춤법 고칠 곳 없음';
+  renderEpubAuditCard(host, a, {key:'b'+i});
+}
+
+// 목록 머리 — 'EPUB 3개 · 확인할 항목 있는 파일 1개 · 검수 중 1'
+function _renderBatchEpubHead(){
+  const el=document.getElementById('batchEpubHead');
+  const files=B.epubFiles||[];
+  const au=B.epubAudit||{};
+  const done=files.filter((_,i)=>au[i]).length;
+  const warn=files.filter((_,i)=>au[i]&&(au[i].error||au[i].result?.issues)).length;
+  const parts=[`EPUB ${files.length}개`];
+  if(warn) parts.push(`확인할 항목 있는 파일 ${warn}개`);
+  if(done<files.length) parts.push(`검수 중 ${files.length-done}`);
+  if(el) el.textContent=parts.join(' · ');
+  _renderBatchBottomBar(summarizeBatchAnalysis((B.txtFiles||[]).map((_,k)=>_batchStateOf(k))));
+}
+
+function resetBatchEpub(){
+  _batchEpubSeq++;
+  _bStore.set({epubFiles:[], epubAudit:{}, failedEpubIdx:[]});
+  _clearBatchEpubCards();
+  document.getElementById('batchEpubList')?.replaceChildren();
+  setShown(document.getElementById('batchEpubSec'),false);
+  _updateBatchDropText();
+  const hasTxt=(B.txtFiles||[]).length>0;
+  if(!hasTxt) setShown(document.getElementById('batchListSec'),false);
+  if(!hasTxt&&!Object.keys(B.coverMap||{}).length&&!B.urlCoverFile) setShown(document.getElementById('batchResetBar'),false);
+  _renderBatchEpubHead();
 }
 
 function handleBatchCover(files){
@@ -3349,16 +3504,19 @@ function _renderBatchSummary(){
 }
 
 // ★ Phase 38: 하단 바 — 무엇이 변환될지 (파일 수 · 분석 중 · 준비 · 확인 필요)
-function batchBottomStatus(s){
-  if(!s?.total) return {text:'파일 없음', tone:'none', btn:'일괄 변환 시작'};
+//   epubCount: EPUB 검수 목록 파일 수 (★ EPUB 검수 — TXT 없이 EPUB만 있어도 변환 가능)
+function batchBottomStatus(s, epubCount=0){
+  const total=(s?.total||0)+epubCount;
+  if(!total) return {text:'파일 없음', tone:'none', btn:'일괄 변환 시작'};
   const parts=[];
-  if(s.pending) parts.push(`분석 중 ${s.pending}`);
-  if(s.ready) parts.push(`준비 ${s.ready}`);
-  if(s.issue) parts.push(`확인 필요 ${s.issue}`);
-  return {text:parts.join(' · ')||`파일 ${s.total}개`, tone:s.issue?'':s.pending?'':'ok', btn:`${s.total}개 변환 시작`};
+  if(s?.pending) parts.push(`분석 중 ${s.pending}`);
+  if(s?.ready) parts.push(`준비 ${s.ready}`);
+  if(s?.issue) parts.push(`확인 필요 ${s.issue}`);
+  if(epubCount) parts.push(`EPUB 검수 ${epubCount}`);
+  return {text:parts.join(' · ')||`파일 ${total}개`, tone:s?.issue?'':s?.pending?'':'ok', btn:`${total}개 변환 시작`};
 }
 function _renderBatchBottomBar(s){
-  const v=batchBottomStatus(s);
+  const v=batchBottomStatus(s, (B.epubFiles||[]).length);
   const st=document.getElementById('btmBatchStatus');
   if(st){
     if(st.textContent!==v.text) st.textContent=v.text;
@@ -3972,20 +4130,25 @@ function batchPickCover(idx){
 }
 
 // onlyIdx: 이 파일들만 다시 변환 (★ Phase 39 '실패한 N개 다시') — 없으면 전체
-async function startBatch(onlyIdx){
-  if(!B.txtFiles.length){Toast.warn('TXT 파일을 선택해주세요.');return;}
+//   onlyIdx·onlyEpubIdx: '실패한 N개 다시' — 이 파일들만 (★ EPUB 검수: EPUB은 맞춤법 고친 EPUB을 결과에)
+async function startBatch(onlyIdx, onlyEpubIdx){
+  if(!B.txtFiles.length&&!(B.epubFiles||[]).length){Toast.warn('TXT 또는 EPUB 파일을 선택해주세요.');return;}
   if(_batchRunning){Toast.info('일괄 변환이 이미 진행 중이에요.');return;}
   _batchRunning=true;
   cancelBatchAnalysis();   // ★ Phase 35: 남은 사전 분석은 중단 — 변환 도중 파일 패턴이 바뀌지 않게
   const retry=Array.isArray(onlyIdx);
   const idxs=retry?onlyIdx.filter(i=>B.txtFiles[i]):B.txtFiles.map((_,i)=>i);
+  const epubList=B.epubFiles||[];
+  const eIdxs=Array.isArray(onlyEpubIdx)?onlyEpubIdx.filter(i=>epubList[i]):(retry?[]:epubList.map((_,i)=>i));
+  const eKeys=eIdxs.map(i=>'e'+i);
   // 다시 변환이면 성공한 결과는 두고 그 파일들 결과만 새로 — 전체면 비우고 시작
-  B.results=retry?(B.results||[]).filter(r=>!idxs.includes(r.idx)):[];
-  const failed=[];
+  B.results=retry?(B.results||[]).filter(r=>!idxs.includes(r.idx)&&!eKeys.includes(r.idx)):[];
+  const failed=[], failedE=[];
+  let noFix=0;
   const _batchStartTime = Date.now();
   document.getElementById('batchProgWrap')?.classList.add('show');
   document.getElementById('batchResultBox')?.classList.remove('show');
-  const total=idxs.length;
+  const total=idxs.length+eIdxs.length;
   const globalPat=document.getElementById('batchPattern')?.value.trim();
   const useItalicBatch=document.getElementById('batchItalic')?.checked;
 
@@ -4048,16 +4211,55 @@ async function startBatch(onlyIdx){
         failed.push(i);
       }
     }
+    // ★ EPUB 검수: EPUB은 맞춤법 고친 EPUB — 고칠 곳이 없으면 결과에 넣지 않음 (원본과 같은 파일을 다시 받지 않게)
+    for(let k=0;k<eIdxs.length;k++){
+      const i=eIdxs[k];
+      const f=epubList[i];
+      const n=idxs.length+k;
+      const item=document.getElementById('be_'+i);
+      const st=document.getElementById('best_'+i);
+      const pb=document.getElementById('bepb_'+i);
+      if(item) item.className='batch-item running';
+      if(st) st.textContent='맞춤법 고치는 중...';
+      const pm=document.getElementById('batchProgMsg');
+      if(pm) pm.textContent='('+(n+1)+'/'+total+') '+f.name+' 맞춤법 고치는 중...';
+      const gb=document.getElementById('batchProgBar');
+      if(gb) gb.style.width=Math.floor(n/total*100)+'%';
+      try{
+        await new Promise(r=>setTimeout(r,0));
+        const zip=await JSZip.loadAsync(await fileToAB(f));
+        const r=await fixEpubSpelling(zip,{skip:epubAuditOptions().skip});
+        if(r.count){
+          const blob=await r.zip.generateAsync({type:'blob',mimeType:'application/epub+zip',compression:'DEFLATE',
+            compressionOptions:{level:parseInt(document.getElementById('optCompression')?.value||'6',10)||6}},
+            meta=>{ if(pb) pb.style.width=Math.floor(meta.percent)+'%'; });
+          B.results.push({name:batchEpubResultName(f.name, 'e'+i, B.results), blob, idx:'e'+i});
+          if(st) st.textContent='완료 · 맞춤법 '+r.count+'곳 고침';
+        }else{
+          noFix++;
+          if(st) st.textContent='고칠 곳 없음 · 결과에 넣지 않음';
+        }
+        if(item) item.className='batch-item done';
+        if(pb) pb.style.width='100%';
+      }catch(e){
+        // 개별 EPUB 오류: 해당 항목만 실패 표시 후 계속
+        if(item) item.className='batch-item error';
+        if(st) st.textContent=e?.message||'EPUB을 읽을 수 없어요';
+        failedE.push(i);
+      }
+    }
+    B.failedEpubIdx=Array.isArray(onlyEpubIdx)?[...new Set([...(B.failedEpubIdx||[]).filter(i=>!eIdxs.includes(i)), ...failedE])].sort((a,b)=>a-b):(retry?(B.failedEpubIdx||[]):failedE);
     // ★ Phase 39: 실패한 파일 기억 → '실패한 N개 다시' (이번에 다시 한 파일 중 또 실패한 것 + 이번에 손대지 않은 이전 실패)
     B.failedIdx=retry?[...new Set([...(B.failedIdx||[]).filter(i=>!idxs.includes(i)), ...failed])].sort((a,b)=>a-b):failed;
-    const okNow=total-failed.length;
-    const all=B.txtFiles.length;
+    const okNow=total-failed.length-failedE.length;
+    const all=B.txtFiles.length+epubList.length;
+    const failAll=B.failedIdx.length+(B.failedEpubIdx||[]).length;
     document.getElementById('batchProgBar').style.width='100%';
     document.getElementById('batchProgMsg').textContent='완료! '+okNow+'/'+total+'개 성공';
-    document.getElementById('batchResultMsg').textContent=batchResultText(B.results.length, B.failedIdx.length, all);
+    document.getElementById('batchResultMsg').textContent=batchResultText(B.results.length, failAll, all)+(noFix?` · 맞춤법 고칠 곳 없는 EPUB ${noFix}개`:'');
     const retryBtn=document.getElementById('batchRetryBtn');
-    if(retryBtn) retryBtn.textContent=`실패한 ${B.failedIdx.length}개 다시`;
-    setShown(retryBtn, B.failedIdx.length>0);
+    if(retryBtn) retryBtn.textContent=`실패한 ${failAll}개 다시`;
+    setShown(retryBtn, failAll>0);
     document.getElementById('batchResultBox')?.classList.add('show');
     const batchElapsed=((Date.now()-_batchStartTime)/1000).toFixed(1);
     const totalMB=B.results.reduce((s,r)=>s+(r.blob?.size||0),0)/1024/1024;
@@ -4073,8 +4275,9 @@ async function startBatch(onlyIdx){
 
 function retryFailedBatch(){
   const list=(B.failedIdx||[]).filter(i=>(B.txtFiles||[])[i]);
-  if(!list.length){ Toast.info('다시 변환할 실패 파일이 없어요.'); return; }
-  startBatch(list);
+  const elist=(B.failedEpubIdx||[]).filter(i=>(B.epubFiles||[])[i]);   // ★ EPUB 검수
+  if(!list.length&&!elist.length){ Toast.info('다시 변환할 실패 파일이 없어요.'); return; }
+  startBatch(list, elist);
 }
 
 async function downloadBatchZip(){
@@ -4250,16 +4453,17 @@ async function resetAll(){
 function resetBatchTxt(){
   cancelBatchAnalysis();   // ★ Phase 35
   _bStore.set({txtFiles:[],patterns:{},sampleTexts:{},totalChs:{},splitModes:{},analysis:{},meta:{},failedIdx:[]});
-  const dz=document.getElementById('batchTxtDrop');
-  dz.className='dz';dz.querySelector('.dz-text').textContent='TXT 파일 여러 개 드래그하거나 클릭';
+  _updateBatchDropText();
   // ★ Phase 38: 빈 목록이면 표지·공통 설정을 다시 펼치고, 필터도 풂
   const opt=document.getElementById('batchOptions');
   if(opt){ opt.open=true; _batchOptionsAutoClosed=false; }
   _setBatchIssueFilter(false);
   document.getElementById('batchList').innerHTML='';
   setShown(document.getElementById('batchSummary'),false);
-  setShown(document.getElementById('batchListSec'),false);
-  if(!Object.keys(B.coverMap).length&&!B.urlCoverFile) setShown(document.getElementById('batchResetBar'),false);
+  const hasEpub=(B.epubFiles||[]).length>0;   // ★ EPUB 검수 목록은 그대로
+  setShown(document.getElementById('batchListSec'),hasEpub);
+  if(!hasEpub&&!Object.keys(B.coverMap).length&&!B.urlCoverFile) setShown(document.getElementById('batchResetBar'),false);
+  _renderBatchBottomBar(summarizeBatchAnalysis([]));
 }
 function resetBatchCover(){
   _bStore.set({coverMap:{},urlCoverFile:null});
@@ -4270,7 +4474,7 @@ function resetBatchCover(){
 }
 async function resetBatchAll(){
   if(!await Toast.confirm('일괄 변환 탭의 모든 파일을 초기화할까요?')) return;
-  resetBatchTxt();resetBatchCover();
+  resetBatchTxt();resetBatchCover();resetBatchEpub();
   _bStore.set({batchSplit:{enabled:_batchSplitPref(),template:'{N}화'}});   // ★ 전역 간격 분할 토글은 마지막 선택으로 (기본 켜짐)
   _syncBatchSplitControls();
   setShown(document.getElementById('batchResetBar'),false);
