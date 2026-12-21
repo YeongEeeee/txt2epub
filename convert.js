@@ -2999,14 +2999,14 @@ function _renderBatchEpubRow(i, pending){
   renderEpubAuditCard(host, a, {key:'b'+i});
 }
 
-// 목록 머리 — 'EPUB 3개 · 확인할 항목 있는 파일 1개 · 검수 중 1'
+// 목록 머리 — 'EPUB 검수 3개 · 확인할 항목 있는 파일 1개 · 검수 중 1' ('EPUB 검수'는 머리 글자)
 function _renderBatchEpubHead(){
   const el=document.getElementById('batchEpubHead');
   const files=B.epubFiles||[];
   const au=B.epubAudit||{};
   const done=files.filter((_,i)=>au[i]).length;
   const warn=files.filter((_,i)=>au[i]&&(au[i].error||au[i].result?.issues)).length;
-  const parts=[`EPUB ${files.length}개`];
+  const parts=[`${files.length}개`];
   if(warn) parts.push(`확인할 항목 있는 파일 ${warn}개`);
   if(done<files.length) parts.push(`검수 중 ${files.length-done}`);
   if(el) el.textContent=parts.join(' · ');
@@ -4153,7 +4153,7 @@ async function startBatch(onlyIdx, onlyEpubIdx){
   const useItalicBatch=document.getElementById('batchItalic')?.checked;
 
   try{
-    for(let k=0;k<total;k++){
+    for(let k=0;k<idxs.length;k++){
       const i=idxs[k];
       const f=B.txtFiles[i];
       const stem=f.name.replace(/\.txt$/i,'');

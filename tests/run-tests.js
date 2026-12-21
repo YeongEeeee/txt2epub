@@ -2214,6 +2214,7 @@ async function main(){
       check('[일괄EPUB] TXT 드롭 경로가 EPUB을 나눠 받음 · TXT 목록은 그대로', /const epubs=_all\.filter\(f=>\/\\\.epub\$\/i\.test\(f\?\.name\|\|''\)\);\n  if\(epubs\.length\) handleBatchEpub\(epubs\);/.test(cvB));
       check('[일괄EPUB] TXT 없이 EPUB만 있어도 시작 · EPUB 루프는 맞춤법 고치기', /if\(!B\.txtFiles\.length&&!\(B\.epubFiles\|\|\[\]\)\.length\)/.test(cvB) && /const r=await fixEpubSpelling\(zip,\{skip:epubAuditOptions\(\)\.skip\}\);/.test(cvB) && /name:batchEpubResultName\(f\.name, 'e'\+i, B\.results\)/.test(cvB));
       check('[일괄EPUB] 실패한 EPUB도 다시 · 전체 초기화는 EPUB도', /startBatch\(list, elist\)/.test(cvB) && /resetBatchTxt\(\);resetBatchCover\(\);resetBatchEpub\(\);/.test(cvB));
+      check('[일괄EPUB] TXT 반복은 TXT 개수만 (전체 개수 = TXT+EPUB로 돌면 EPUB만 있을 때 멈춤)', /\n    for\(let k=0;k<idxs\.length;k\+\+\)\{\n      const i=idxs\[k\];\n      const f=B\.txtFiles\[i\];/.test(cvB) && !/for\(let k=0;k<total;k\+\+\)/.test(cvB));
       check('[일괄EPUB] 목록이 바뀌면 진행 중 검수 버림', /if\(seq!==_batchEpubSeq\) return;/.test(cvB));
     }
     // 앱이 실제로 만든 EPUB은 검수 '이상 없음'(맞춤법 제외)
