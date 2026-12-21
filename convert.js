@@ -4256,7 +4256,11 @@ async function startBatch(onlyIdx, onlyEpubIdx){
     const failAll=B.failedIdx.length+(B.failedEpubIdx||[]).length;
     document.getElementById('batchProgBar').style.width='100%';
     document.getElementById('batchProgMsg').textContent='완료! '+okNow+'/'+total+'개 성공';
-    document.getElementById('batchResultMsg').textContent=batchResultText(B.results.length, failAll, all)+(noFix?` · 맞춤법 고칠 곳 없는 EPUB ${noFix}개`:'');
+    // ★ EPUB만 넣었고 모두 고칠 곳이 없으면 받을 파일이 없음 — 빈 ZIP 버튼 대신 문구로 (최종 검토)
+    document.getElementById('batchResultMsg').textContent=(!B.results.length&&noFix&&!failAll)
+      ?`맞춤법 고칠 곳이 없어 새로 만든 EPUB이 없어요 (EPUB ${noFix}개)`
+      :batchResultText(B.results.length, failAll, all)+(noFix?` · 맞춤법 고칠 곳 없는 EPUB ${noFix}개`:'');
+    setShown(document.getElementById('batchZipBtn'), B.results.length>0);
     const retryBtn=document.getElementById('batchRetryBtn');
     if(retryBtn) retryBtn.textContent=`실패한 ${failAll}개 다시`;
     setShown(retryBtn, failAll>0);

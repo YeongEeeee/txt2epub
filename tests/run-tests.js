@@ -2217,6 +2217,24 @@ async function main(){
       check('[일괄EPUB] TXT 반복은 TXT 개수만 (전체 개수 = TXT+EPUB로 돌면 EPUB만 있을 때 멈춤)', /\n    for\(let k=0;k<idxs\.length;k\+\+\)\{\n      const i=idxs\[k\];\n      const f=B\.txtFiles\[i\];/.test(cvB) && !/for\(let k=0;k<total;k\+\+\)/.test(cvB));
       check('[일괄EPUB] 목록이 바뀌면 진행 중 검수 버림', /if\(seq!==_batchEpubSeq\) return;/.test(cvB));
     }
+    // 33-4. 최종 검토 반영 — 이름 있는 엔티티 · 권 묶음 목차 · 본문 첫 줄의 숫자
+    {
+      const fe2 = A('fixSpellingXhtml')('<html><body><p>&ldquo;내가 할께요&rdquo; 그는 됬다&hellip; &mdash; &foo; 끝.</p></body></html>', new Set());
+      check('[검수] 이름 있는 엔티티 — 따옴표 인식(대사 보호) · 모르는 엔티티는 그대로', fe2.html.includes('“내가 할께요” 그는 됐다… — &foo; 끝.') && !fe2.html.includes('&amp;') && fe2.hits.length === 1, fe2.html + ' ' + JSON.stringify(fe2.hits));
+      const volDocs = [], volNav = [];
+      for (let n = 1; n <= 10; n++) {
+        volDocs.push({ name: 'c' + n + '.xhtml', body: '<h1>' + (n <= 5 ? '1권' : '2권') + ' ' + n + '화</h1>' + long(n + '화') });
+        if (n === 1) volNav.push(['1권', 'Text/c1.xhtml']);
+        if (n === 6) volNav.push(['2권', 'Text/c6.xhtml']);
+        volNav.push([n + '화', 'Text/c' + n + '.xhtml']);
+      }
+      const rVol = (await audit({ docs: volDocs, nav: volNav })).result;
+      check('[검수] 권 묶음 목차(1권·2권)는 화 번호 판단에서 제외', rVol.toc.mismatch.length === 0 && rVol.toc.missing.length === 0 && rVol.toc.dups.length === 0 && rVol.issues === 0, JSON.stringify([rVol.toc, rVol.issues]));
+      const rFirst = (await audit({ docs: [{ name: 'a.xhtml', body: P('그는 3년 전 떠났다. 그리고 돌아오지 않았다. 바람이 불었다. 오늘도 하루가 시작되었다.') }], nav: [['15화', 'Text/a.xhtml']] })).result;
+      check('[검수] 제목 태그가 없으면 본문 첫 줄은 화 표지(화·장·Chapter)가 있을 때만 비교', rFirst.toc.mismatch.length === 0, JSON.stringify(rFirst.toc.mismatch));
+      const cvM = readRoot('convert.js'), hM = readRoot('index.html');
+      check('[일괄EPUB] 새로 만든 EPUB이 없으면 ZIP 다운로드 버튼 숨김 · 문구', /id="batchZipBtn" data-action="downloadBatchZip"/.test(hM) && /setShown\(document\.getElementById\('batchZipBtn'\), B\.results\.length>0\);/.test(cvM) && /맞춤법 고칠 곳이 없어 새로 만든 EPUB이 없어요/.test(cvM));
+    }
     // 앱이 실제로 만든 EPUB은 검수 '이상 없음'(맞춤법 제외)
     const real = fs.readFileSync(path.join(OUT_DIR, '01_je_n_hwa.epub'));
     const ra = await A('auditEpubZip')(await JSZip.loadAsync(real), headOf(real), {});

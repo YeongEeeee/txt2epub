@@ -21,15 +21,27 @@
 'use strict';
 
 // ── 글자 다루기 ──
-const _AUD_ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:'\u00A0'};
-function _audDecode(s){
-  return String(s).replace(/&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g,(m,e)=>{
+// 이름 있는 엔티티 — XML 5종 + EPUB2(XHTML 1.1 DTD)에서 흔한 따옴표·줄임표·대시·기호
+//   ★ 최종 검토: &ldquo;를 풀지 않으면 대사 따옴표를 못 알아보고(대사 속 말투를 고침), 다시 쓸 때 &amp;ldquo;로 깨짐
+const _AUD_ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:'\u00A0',
+  ldquo:'\u201C',rdquo:'\u201D',lsquo:'\u2018',rsquo:'\u2019',sbquo:'\u201A',bdquo:'\u201E',laquo:'\u00AB',raquo:'\u00BB',lsaquo:'\u2039',rsaquo:'\u203A',
+  hellip:'\u2026',mdash:'\u2014',ndash:'\u2013',middot:'\u00B7',bull:'\u2022',prime:'\u2032',Prime:'\u2033',
+  times:'\u00D7',deg:'\u00B0',copy:'\u00A9',reg:'\u00AE',trade:'\u2122',sect:'\u00A7',para:'\u00B6',shy:'\u00AD',
+  ensp:'\u2002',emsp:'\u2003',thinsp:'\u2009',zwnj:'\u200C',zwj:'\u200D'};
+// keep: 배열을 주면 모르는 이름 엔티티를 사용자 영역 글자(U+E000~)로 바꿔 두고 원문을 보관 — _audRestore로 되돌림
+function _audDecode(s, keep){
+  return String(s).replace(/&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);/g,(m,e)=>{
     if(e[0]==='#'){
       const n=(e[1]==='x'||e[1]==='X')?parseInt(e.slice(2),16):parseInt(e.slice(1),10);
       return (Number.isFinite(n)&&n>=0&&n<=0x10FFFF)?String.fromCodePoint(n):m;
     }
-    return _AUD_ENT[e]!==undefined?_AUD_ENT[e]:m;
+    if(_AUD_ENT[e]!==undefined) return _AUD_ENT[e];
+    if(keep&&keep.length<6400){ keep.push(m); return String.fromCharCode(0xE000+keep.length-1); }
+    return m;
   });
+}
+function _audRestore(s, keep){
+  return keep&&keep.length?String(s).replace(/[\uE000-\uF8FF]/g,ch=>keep[ch.charCodeAt(0)-0xE000]??ch):s;
 }
 function _audEscape(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function _audStrip(html){ return _audDecode(String(html).replace(/<[^>]*>/g,'')).replace(/\s+/g,' ').trim(); }
@@ -51,17 +63,26 @@ function _audDocInfo(html){
     .split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);
   const text=lines.join('\n');
   let heading=hm?_audStrip(hm[2]):'';
+  const headingFromBody=!heading;   // 제목 태그가 없어 본문 첫 줄을 씀 — 화 번호는 화 표지가 있을 때만 (최종 검토)
   if(!heading) heading=(lines[0]||'').slice(0,60);
-  return {heading, text, len:text.replace(/\s/g,'').length, hasImg:/<(?:img|image|svg)\b/i.test(body)};
+  return {heading, headingFromBody, text, len:text.replace(/\s/g,'').length, hasImg:/<(?:img|image|svg)\b/i.test(body)};
 }
 
 // 화 번호 — '1권 16화'는 16 · 'Chapter 3'은 3 · 숫자가 여럿인데 표지가 없으면 판단 안 함(-1)
-function _audChapterNum(t){
+//   strict: 화 표지(화·장·편·Chapter·제N)가 있을 때만 — 본문 첫 줄('그는 3년 전 떠났다')의 숫자는 화 번호가 아님
+function _audChapterNum(t, strict){
   const s=String(t||'');
   const m=s.match(/(\d+)\s*(?:화|話|회)/)||s.match(/(\d+)\s*(?:장|편|章)/)||s.match(/(?:chapter|ch\.|ep\.?|episode|제)\s*(\d+)/i);
   if(m) return parseInt(m[1],10);
+  if(strict) return -1;
   const all=s.match(/\d+/g);
   return (all&&all.length===1)?parseInt(all[0],10):-1;
+}
+// 권·부 묶음 제목('1권', '제2부 귀환') — 앱의 계층 목차(buildTocTree)가 첫 화와 같은 문서를 가리키게 만드는 머리 항목
+const _AUD_VOL_RX=/^(?:제\s*)?(?:\d{1,4}|[일이삼사오육칠팔구십]{1,3}|[一二三四五六七八九十]{1,3})\s*(?:권|부)(?=$|[\s.:·\-–—)\]】」』>,])/;
+function _audIsGroupTitle(t){
+  const s=String(t||'').trim();
+  return _AUD_VOL_RX.test(s)&&!/\d+\s*(?:화|話|회)/.test(s);
 }
 // 본편 / 외전 / 특수(프롤로그·에필로그) — 빠진 화수·중복은 본편 번호만으로 판단
 function _audKind(t){
@@ -122,14 +143,15 @@ function _audFixXhtml(html, skip, onHit){
     }
     const raw=m[2];
     if(skipDepth>0){ out+=raw; continue; }
-    const txt=_audDecode(raw);
+    const keep=[];
+    const txt=_audDecode(raw, keep);
     if(!txt.trim()){ out+=raw; continue; }
     blockText=true;
     const r=fixSpellingLine(txt, skip, carry);
     carry=r.carry;
     if(r.hits.length&&r.text!==txt){
-      for(const h of r.hits){ hits.push(h); if(onHit) onHit(h, txt); }
-      out+=_audEscape(r.text); changed=true;
+      for(const h of r.hits){ hits.push(h); if(onHit) onHit(h, _audRestore(txt, keep)); }
+      out+=_audRestore(_audEscape(r.text), keep); changed=true;
     }else out+=raw;
   }
   return {html:changed?s.slice(0,start)+out+s.slice(stop):s, hits};
@@ -238,6 +260,8 @@ function auditEpubModel(model, opts={}){
   const toc={none:!items.length, notInToc:[], order:[], mismatch:[], missing:[], dups:[], navNcxDiff:null, broken:[]};
   const tocDoc=items.map(it=>docIdx.has(it.path)?docIdx.get(it.path):-1);
   items.forEach((it,k)=>{ if(!it.exists) toc.broken.push(k); });
+  // 묶음 머리 항목: 권·부 제목이거나, 바로 다음 항목이 #조각 없이 같은 문서를 가리킴 → 화 번호 판단에서 제외
+  const isGroup=items.map((it,k)=>_audIsGroupTitle(it.title)||(k+1<items.length&&tocDoc[k]>=0&&tocDoc[k+1]===tocDoc[k]&&!it.frag&&!items[k+1].frag));
   if(items.length){
     const listed=new Set(tocDoc.filter(d=>d>=0));
     docs.forEach((d,i)=>{ if(!listed.has(i)&&!isPicture(d)&&d.len>=threshold) toc.notInToc.push(i); });
@@ -246,14 +270,15 @@ function auditEpubModel(model, opts={}){
     const seenDoc=new Set();
     items.forEach((it,k)=>{
       const d=tocDoc[k];
-      if(d<0||seenDoc.has(d)) return;
+      if(d<0||isGroup[k]||seenDoc.has(d)) return;
       seenDoc.add(d);
       if(it.frag) return;   // 한 문서에 여러 챕터(#조각)면 첫 제목과 비교할 수 없음
-      const a=_audChapterNum(it.title), b=_audChapterNum(docs[d].heading);
+      const a=_audChapterNum(it.title), b=_audChapterNum(docs[d].heading, docs[d].headingFromBody);
       if(a>=0&&b>=0&&a!==b) toc.mismatch.push({tocIdx:k, docIdx:d, tocTitle:it.title, heading:docs[d].heading});
     });
     if(typeof buildTocReview==='function'){
       const rv=buildTocReview(items.map((it,k)=>{
+        if(isGroup[k]) return {title:it.title, num:null, kind:'group', enabled:true, bodyLen:0};
         const n=_audChapterNum(it.title), kind=_audKind(it.title);
         return {title:it.title, num:(n>=0&&kind==='main')?n:null, kind:kind==='main'?'ch':kind, enabled:true, bodyLen:tocDoc[k]>=0?docs[tocDoc[k]].len:0};
       }), threshold);
