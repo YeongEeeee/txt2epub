@@ -1813,6 +1813,84 @@ function normalizeSymbolsLine(s, quoteStyle='keep'){
   return t;
 }
 
+// ════════════════════════════════════════════════════════════
+// ★ 맞춤법 자동 수정 — 오프라인 내장 사전 (확실한 표기 실수만 · 서버·외부 검사기 호출 없음)
+//   tier 'typo'   : 말투로 쓸 일이 없는 철자 실수 → 서술·대사 모두 고침
+//   tier 'speech' : 캐릭터 말투로 일부러 쓸 수 있는 것 → 서술에서만 고침 (따옴표 안 대사는 그대로)
+//   제외: 일부로→일부러 — '전체의 일부로 편입' 같은 정상 문장과 구별할 수 없어 오탐 위험
+//   챕터 제목은 applyTextCleanup이 넘기지 않으므로 목차는 바뀌지 않음
+//   DOM 비의존 순수 함수 → tests/run-tests.js 섹션 32
+// ════════════════════════════════════════════════════════════
+const SPELL_RULES=[
+  ['typo','됬','됐',/됬/g],
+  ['typo','몇일','며칠',/몇일(?![까지])/g],
+  ['typo','역활','역할',/역활/g],
+  ['typo','오랫만','오랜만',/오랫만/g],
+  ['typo','왠일','웬일',/왠일/g],
+  ['typo','왠만','웬만',/왠만/g],
+  ['typo','웬지','왠지',/웬지/g],
+  ['typo','금새','금세',/(?<![가-힣])금새(?![가-힣])/g],
+  ['typo','설겆이','설거지',/설겆이/g],
+  ['typo','어의없','어이없',/어의없/g],
+  ['typo','내노라','내로라',/내노라/g],
+  ['typo','짜집기','짜깁기',/짜집기/g],
+  ['typo','곰곰히','곰곰이',/곰곰히/g],
+  ['typo','깨끗히','깨끗이',/깨끗히/g],
+  ['typo','일일히','일일이',/일일히/g],
+  ['typo','틈틈히','틈틈이',/틈틈히/g],
+  ['typo','번번히','번번이',/번번히/g],
+  ['typo','따뜻히','따뜻이',/따뜻히/g],
+  ['typo','뒤치닥거리','뒤치다꺼리',/뒤치닥거리/g],
+  ['typo','넓직','널찍',/넓직/g],
+  ['typo','않돼','안 돼',/않돼/g],
+  ['typo','않되','안 되',/(?<!지\s?)않되/g],
+  ['typo','되요','돼요',/되요/g],
+  // ㄹ께 → ㄹ게: 미래·의지 어미로 쓰이는 받침 ㄹ 음절만 ('칠월께'·'얼굴께'·'선생님께'는 제외)
+  ['speech','ㄹ께','ㄹ게',/([할갈볼줄올될잘살알놀쓸둘울을])께(?=요|[\s.,!?…~"”'’」』)]|$)/g,(m,p1)=>p1+'게'],
+  ['speech','어떻해','어떡해',/어떻해/g],
+].map(([tier,from,to,rx,rep])=>({tier, from, to, rx, rep:rep||to, label:from+'→'+to}));
+const _SPELL_TYPO=SPELL_RULES.filter(r=>r.tier==='typo');
+const _SPELL_SPEECH=SPELL_RULES.filter(r=>r.tier==='speech');
+// 빠른 거르기 — 사전 글자가 하나도 없는 줄은 정규식 묶음을 돌리지 않음 (줄 수에 선형)
+const _SPELL_ANY_RX=new RegExp(SPELL_RULES.map(r=>r.from==='ㄹ께'?'께':r.from).join('|'));
+const _SPELL_SPEECH_RX=new RegExp(_SPELL_SPEECH.map(r=>r.from==='ㄹ께'?'께':r.from).join('|'));
+
+// 대사 구간 나누기 — “…” ‘…’ 「…」 『…』 "…" '…' (따옴표 포함) · 닫는 짝이 없으면 여는 따옴표부터 줄 끝까지 대사
+//   조각을 이으면 원래 줄과 같음
+const _DLG_PAIRS={'“':'”','‘':'’','「':'」','『':'』','"':'"',"'":"'"};
+function splitDialogueSpans(line){
+  const s=String(line??'');
+  const out=[];
+  let i=0, start=0;
+  while(i<s.length){
+    const close=_DLG_PAIRS[s[i]];
+    if(close===undefined){ i++; continue; }
+    if(i>start) out.push({text:s.slice(start,i), dialogue:false});
+    const end=s.indexOf(close, i+1);
+    const stop=end<0?s.length:end+1;
+    out.push({text:s.slice(i,stop), dialogue:true});
+    i=start=stop;
+  }
+  if(start<s.length) out.push({text:s.slice(start), dialogue:false});
+  return out;
+}
+
+// 한 줄 고치기 → {text, hits:[라벨...]} · skip: 고치지 않을 원래 표기(Set, 예: '금새', 'ㄹ께')
+function fixSpellingLine(line, skip){
+  const s=String(line??'');
+  const hits=[];
+  if(!_SPELL_ANY_RX.test(s)) return {text:s, hits};
+  const sk=(skip&&typeof skip.has==='function')?skip:new Set();   // instanceof 대신 — 다른 실행 영역(Worker·테스트 vm)의 Set도 허용
+  const run=(t,r)=>t.replace(r.rx,(...a)=>{ hits.push(r.label); return typeof r.rep==='function'?r.rep(...a):r.rep; });
+  let t=s;
+  for(const r of _SPELL_TYPO) if(!sk.has(r.from)) t=run(t,r);
+  const speech=_SPELL_SPEECH.filter(r=>!sk.has(r.from));
+  if(speech.length&&_SPELL_SPEECH_RX.test(t)){
+    t=splitDialogueSpans(t).map(sp=>sp.dialogue?sp.text:speech.reduce((acc,r)=>run(acc,r), sp.text)).join('');
+  }
+  return {text:t, hits};
+}
+
 // 설정 탭 '본문 정리' 옵션 읽기 (UI 전용)
 function getTextCleanupOpts(){
   const el=id=>document.getElementById(id);
@@ -1829,10 +1907,10 @@ function getTextCleanupOpts(){
 
 // 챕터 배열에 정리 단계 적용 → {chapters, stats:{noise, wrap, symbols, wrapInfo}}
 function applyTextCleanup(chapters, opts={}){
-  const stats={noise:0, wrap:0, symbols:0, wrapInfo:null};
+  const stats={noise:0, wrap:0, symbols:0, wrapInfo:null, spell:0, spellWords:{}};
   if(!Array.isArray(chapters)||!chapters.length) return {chapters, stats};
   const anyOn=(opts.noise&&(opts.noisePresets?.length||String(opts.noiseCustom||'').trim()))||
-    opts.hardWrap||opts.mergeShort||opts.symbols;
+    opts.hardWrap||opts.mergeShort||opts.symbols||opts.spellFix;
   if(!anyOn) return {chapters, stats};
   const fams=_tocFamilies();
   const presets=opts.noise?(opts.noisePresets||[]):[];
@@ -1850,6 +1928,15 @@ function applyTextCleanup(chapters, opts={}){
   if(opts.symbols){
     const qs=opts.quoteStyle||'keep';
     bodies=bodies.map(lines=>lines.map(l=>{ const n=normalizeSymbolsLine(l, qs); if(n!==l) stats.symbols++; return n; }));
+  }
+  // ★ 맞춤법 자동 수정 — 본문 줄만 (제목 c[0]은 그대로), 대사 속 말투는 fixSpellingLine이 보호
+  if(opts.spellFix){
+    const skip=new Set((opts.spellSkip||[]).map(x=>String(x).trim()).filter(Boolean));
+    bodies=bodies.map(lines=>lines.map(l=>{
+      const r=fixSpellingLine(l, skip);
+      if(r.hits.length){ stats.spell+=r.hits.length; for(const h of r.hits) stats.spellWords[h]=(stats.spellWords[h]||0)+1; }
+      return r.text;
+    }));
   }
   const out=chapters.map((c,k)=>{
     const o=[c[0], bodies[k].join('\n')];

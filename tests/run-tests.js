@@ -2016,6 +2016,32 @@ async function main(){
       /const exactHeads=anchors&&anchors\.length===n-1;\n  const v2=\(!exactHeads&&opts\.engine!=='legacy'\)\?\(\(\)=>\{ try\{ return _intervalStartsDP\(lines, n, headSet, kwSet\); \}catch\(e\)\{ return null; \} \}\)\(\):null;\n  if\(v2\) starts=v2;/.test(ps)
       && /for\(let ch=\(exactAnchors\|\|v2\)\?n:1;ch<n;ch\+\+\)\{/.test(ps) && G('_intervalStartsDP')(['a', 'b'], 1, null, null) === null);
   }
+  // ── 32. 맞춤법 자동 수정 (내장 사전 · 대사 속 말투 보호) · 일괄 간격 분할 기본값 ──
+  {
+    const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const Gs = e => { try { return G(e); } catch (x) { return null; } };   // 이전 코드에서는 없음 → 실패로 기록 (중단하지 않음)
+    const hasSp = ['fixSpellingLine', 'splitDialogueSpans'].every(n => typeof Gs(n) === 'function');
+    const fix = hasSp ? G('fixSpellingLine') : s => ({ text: null, hits: [] });
+    const spans = hasSp ? G('splitDialogueSpans') : () => [];
+    const clean = G('applyTextCleanup'), none = new Set();
+    // 32-1. 엔진
+    check('[맞춤법] typo는 서술·대사 모두', fix('그렇게 됬다. "몇일 걸려? 금새 돼?"', none).text === '그렇게 됐다. "며칠 걸려? 금세 돼?"');
+    check('[맞춤법] speech는 서술만 — 대사 속 말투 보호', fix('내가 할께. “내가 할께요!” 어떻해야 할지 몰랐다.', none).text === '내가 할게. “내가 할께요!” 어떡해야 할지 몰랐다.');
+    const okLines = ['칠월께 돌아온다.', '얼굴께로 손이 갔다.', '선생님께 드렸다.', '그게 몇일까?', '먹지 않되 마신다.', '금새가 비싸다.', '왠지 이상했다.', '웬일이야.'];
+    check('[맞춤법] 정상 문장 오탐 0', okLines.every(s => fix(s, none).text === s), JSON.stringify(okLines.map(s => fix(s, none).text).filter((t, i) => t !== okLines[i])));
+    check('[맞춤법] 닫히지 않은 따옴표 뒤는 대사', fix('그가 말했다. "내가 할께', none).text === '그가 말했다. "내가 할께');
+    check('[맞춤법] 대사 판정 조각을 이으면 원래 줄', spans('a「b」c『d』e"f"g').map(s => s.text).join('') === 'a「b」c『d』e"f"g' && spans('a“b”c').map(s => s.dialogue).join() === 'false,true,false');
+    check('[맞춤법] 예외 단어는 고치지 않음', fix('됬다 몇일', new Set(['됬'])).text === '됬다 며칠');
+    const sc = clean([['1화 됬다', '그렇게 됬다.\n역활을 맡았다.']], { spellFix: true });
+    check('[맞춤법] 챕터 제목은 그대로', sc.chapters[0][0] === '1화 됬다' && sc.chapters[0][1] === '그렇게 됐다.\n역할을 맡았다.');
+    check('[맞춤법] 통계 spell·spellWords', sc.stats.spell === 2 && sc.stats.spellWords?.['됬→됐'] === 1 && sc.stats.spellWords?.['역활→역할'] === 1);
+    const off2 = [['1화', '됬다']];
+    check('[맞춤법] 꺼짐이면 원본 그대로', clean(off2, { spellFix: false }).chapters === off2);
+    const big = [['1화', Array.from({ length: 100000 }, (_, i) => i % 7 ? '그는 천천히 걸어갔다. "이제 됬어."' : '평범한 문장이다.').join('\n')]];
+    const t0 = Date.now(); const bigRes = clean(big, { spellFix: true }); const bigMs = Date.now() - t0;
+    check('[맞춤법] 10만 줄 1.5초 이내', bigMs < 1500 && bigRes.stats.spell > 80000, bigMs + 'ms');
+    console.log(`  · 맞춤법 10만 줄 ${bigMs}ms (고친 곳 ${bigRes.stats.spell})`);
+  }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');
     console.log(`golden.json 갱신: ${fixtures.length}개 픽스처`);
