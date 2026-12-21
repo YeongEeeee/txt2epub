@@ -1136,6 +1136,10 @@ function setupEventDelegate(){
     setReaderDevice:     (el) => setReaderDevice(el.dataset.device||''),
     // ★ Phase 15: API 키 보기/숨기기
     toggleSecret: (el) => typeof toggleSecretField==='function'&&toggleSecretField(el.dataset.target, el),
+    // ★ EPUB 검수 카드 (편집 탭·일괄 변환) — 항목·단어 미리보기, 맞춤법 고쳐서 받기
+    epubAuditWord: (el) => typeof showEpubAuditWord==='function'&&showEpubAuditWord(el),
+    epubAuditShow: (el) => typeof showEpubAuditDetail==='function'&&showEpubAuditDetail(el),
+    fixEditEpubSpelling: (el) => typeof fixEditEpubSpelling==='function'&&fixEditEpubSpelling(el),
     // ★ Phase 13: 검수 리포트 항목 → '감지된 목차' 탭에서 해당 항목으로 이동
     tocReviewJump: (el) => {
       typeof tocTab==='function'&&tocTab(0);

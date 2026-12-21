@@ -4292,6 +4292,7 @@ function resetEditEpub(){
   setShown(document.getElementById('editResetBar'),false);
   renderEditIllTags();
   typeof resetDirectEditToc==='function'&&resetDirectEditToc();
+  typeof clearEditEpubAudit==='function'&&clearEditEpubAudit();   // ★ EPUB 검수 카드
 }
 async function resetEditAll(){
   if(!await Toast.confirm('EPUB 편집 탭을 전부 초기화할까요?')) return;

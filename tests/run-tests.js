@@ -1009,7 +1009,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), core = read('core.js'), css = read('style.css');
-    const jsFiles = ['parser.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const jsFiles = ['parser.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const allJs = jsFiles.map(read).join('\n');
     // 13-1. 헬퍼 동작 — hidden 토글 + 남은 인라인 display 정리 + 요소 없음 안전
     const H = sandbox('core.js', ['setShown']);
@@ -1069,7 +1069,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), css = read('style.css'), hdr = read('_headers');
-    const pageJs = ['parser.js', 'convert.js', 'edit.js', 'ui-state.js', 'settings.js', 'cover-search.js', 'core.js', 'main.js'];
+    const pageJs = ['parser.js', 'epub-audit.js', 'convert.js', 'edit.js', 'ui-state.js', 'settings.js', 'cover-search.js', 'core.js', 'main.js'];
     const src = Object.fromEntries(pageJs.map(f => [f, read(f)]));
     const allJs = Object.values(src).join('\n');
     // 15-1. 화면에 들어가는 마크업에 style 속성 없음 (EPUB 파일 내용의 <style>은 페이지가 아니라 ZIP에 기록 — 대상 아님)
@@ -2180,6 +2180,24 @@ async function main(){
     check('[검수] 1,000챕터 검수 3초 이내 · 맞춤법 30,000곳', ms < 3000 && big.result.spell.count === 30000, ms + 'ms / ' + big.result.spell.count);
     const t1 = Date.now(); const bigFix = await A('fixEpubSpelling')(bigZ, { skip: [] }); console.log('  [측정] 1,000챕터 맞춤법 고치기 ' + (Date.now() - t1) + 'ms');
     check('[검수] 1,000챕터 맞춤법 고치기 30,000곳', bigFix.count === 30000);
+    // 33-2. 검수 카드 (편집 탭) — 그룹·문구·미리보기는 순수 함수, 화면은 renderEpubAuditCard
+    const a1 = await audit({ docs: [{ name: 'cover.xhtml', body: '<img src="../Images/c.jpg" alt=""/>' }, ch(1), ch(2), ch(3)], images: ['c.jpg'], nav: [['1화', 'Text/c1.xhtml'], ['3화', 'Text/c3.xhtml']] });
+    const groups = A('epubAuditGroups')(a1);
+    check('[검수카드] 그룹 5개 순서 · 목차에 없는 챕터 문구', groups.map(g => g.id).join() === 'spell,toc,chapters,broken,structure' && groups[1].entries.some(e => e.text === '목차에 없음 — 2화' && e.kind === 'notInToc' && e.i === 2), JSON.stringify(groups.map(g => [g.id, g.entries.map(e => e.text)])));
+    const det = A('epubAuditDetail')(a1, 'notInToc', 2);
+    check('[검수카드] 항목 미리보기 — 챕터 제목 + 본문 앞부분', det.title === '2화' && det.lines[0].startsWith('2화 본문이다'), JSON.stringify(det));
+    const aSp = await audit({ docs: spDocs, nav: [['1화 됬다', 'Text/c1.xhtml']] });
+    const gSp = A('epubAuditGroups')(aSp)[0];
+    check('[검수카드] 맞춤법 단어 버튼 · 미리보기 문장 2개', gSp.entries.length === 1 && gSp.entries[0].text === '됬→됐 2' && gSp.entries[0].kind === 'word' && A('epubAuditDetail')(aSp, 'word', '됬→됐').lines.length === 2);
+    const gMis = A('epubAuditGroups')(await audit({ docs: [ch(14), ch(16)], nav: [['14화', 'Text/c14.xhtml'], ['15화', 'Text/c16.xhtml']] }))[1];
+    check('[검수카드] 제목 불일치 문구', gMis.entries.some(e => e.text === '목차 15화 · 본문 16화' && e.kind === 'mismatch'), JSON.stringify(gMis.entries));
+    check('[검수카드] 받는 파일 이름', A('epubSpellFixName')('작품 1-30 완결.EPUB') === '작품 1-30 완결_맞춤법.epub');
+    const au = readRoot('epub-audit.js'), edJs = readRoot('edit.js'), uiJs = readRoot('ui-state.js'), cvJs = readRoot('convert.js'), hx = readRoot('index.html');
+    check('[검수카드] 편집 탭 자리 — EPUB 불러오기 아래 · 직접 편집 위', /<div class="sec" id="epubAuditSec" hidden>[\s\S]*?<div id="epubAuditHost"[^>]*><\/div>[\s\S]*?<div class="sec" id="epubDirectEditSec" hidden>/.test(hx));
+    check('[검수카드] EPUB을 넣으면 검수 시작 (기다리지 않음) · 이전 파일 결과 버림', /\n  runEditEpubAudit\(\);/.test(edJs) && /if\(seq!==_epubAuditSeq\) return;/.test(edJs) && /function clearEditEpubAudit\(\)/.test(edJs) && /clearEditEpubAudit\(\)/.test(cvJs));
+    check('[검수카드] 이벤트 연결', /epubAuditWord:/.test(uiJs) && /epubAuditShow:/.test(uiJs) && /fixEditEpubSpelling:/.test(uiJs));
+    check('[검수카드] 카드 마크업은 DOM API만 (innerHTML 0)', !/innerHTML/.test(au));
+    check('[검수카드] 받은 파일 Object URL 해제', /URL\.revokeObjectURL/.test(edJs.slice(edJs.indexOf('async function fixEditEpubSpelling'))));
     // 앱이 실제로 만든 EPUB은 검수 '이상 없음'(맞춤법 제외)
     const real = fs.readFileSync(path.join(OUT_DIR, '01_je_n_hwa.epub'));
     const ra = await A('auditEpubZip')(await JSZip.loadAsync(real), headOf(real), {});

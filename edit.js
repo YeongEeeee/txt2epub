@@ -11,7 +11,8 @@
    previewCoverUrl, applyCoverUrl, handleIllFiles, addManualIllRow,
    _askGeminiForPattern, guessPatternFromExample, getCssVar,
    saveCssSettings, saveExtraSettings, updateCssPreview, updateSettingsSummary,
-   renderTocItems, updateTocStat */
+   renderTocItems, updateTocStat,
+   auditEpubZip, fixEpubSpelling, renderEpubAuditCard, epubAuditOptions, epubSpellFixName */
 
 'use strict';
 
@@ -176,6 +177,8 @@ async function loadEpub(file){
   renderDirectEditToc();
   // EPUB 전체 텍스트 추출 (목차 재생성용)
   extractEpubRawText();
+  // ★ EPUB 검수 — 기다리지 않음 (편집 화면을 막지 않게, 결과는 카드에 나중에 그림)
+  runEditEpubAudit();
   // 메타데이터 초기화 (기존 값 가져오기)
   try{
     const opfXml=await E.epubZip.file(
@@ -192,6 +195,67 @@ async function loadEpub(file){
     const lastCh=E.chapters[E.chapters.length-1];
     document.getElementById('insertPos').innerHTML=
       '<b>'+escHtml(lastCh.title)+'</b> <span class="u-accent">뒤</span>에 삽입 <span class="txt-meta-sm">(기본값 - 클릭해서 변경)</span>';
+  }
+}
+
+// ══════════════════════════════════════════
+// 🔎 Module: EpubAudit (EPUB 검수 — 엔진·카드는 epub-audit.js)
+//   맞춤법은 고쳐서 새 EPUB으로 받고, 목차·챕터·구조는 확인할 항목만 보여줌
+// ══════════════════════════════════════════
+let _epubAuditSeq=0;   // 파일이 바뀌면 진행 중인 검수 결과는 버림
+
+async function runEditEpubAudit(){
+  const seq=++_epubAuditSeq;
+  const sec=document.getElementById('epubAuditSec');
+  const host=document.getElementById('epubAuditHost');
+  if(!E.epubZip||!E.epubFile||typeof auditEpubZip!=='function'||!host){ setShown(sec,false); return; }
+  setShown(sec,true);
+  renderEpubAuditCard(host,null,{pending:true});
+  let audit=null;
+  try{
+    const head=new Uint8Array(await E.epubFile.slice(0,128).arrayBuffer());
+    audit=await auditEpubZip(E.epubZip, head, epubAuditOptions());
+  }catch(e){ console.warn('[epubAudit]',e); audit=null; }
+  if(seq!==_epubAuditSeq) return;
+  if(!audit){
+    const msg=document.createElement('div');
+    msg.className='epub-audit-wait';
+    msg.textContent='검수하지 못했어요 (EPUB 내용을 읽을 수 없음)';
+    host.replaceChildren(msg);
+    return;
+  }
+  renderEpubAuditCard(host,audit,{key:'edit', fixAction:'fixEditEpubSpelling'});
+}
+
+function clearEditEpubAudit(){
+  _epubAuditSeq++;
+  document.getElementById('epubAuditHost')?.replaceChildren();
+  setShown(document.getElementById('epubAuditSec'),false);
+}
+
+// 맞춤법 고친 새 EPUB 받기 — 원본(E.epubZip)은 그대로
+async function fixEditEpubSpelling(btn){
+  if(!E.epubZip||!E.epubFile||typeof fixEpubSpelling!=='function') return;
+  const seq=_epubAuditSeq;
+  if(btn) btn.disabled=true;
+  try{
+    const r=await fixEpubSpelling(E.epubZip,{skip:epubAuditOptions().skip});
+    if(seq!==_epubAuditSeq) return;
+    if(!r.count){ Toast.info('고칠 맞춤법이 없어요.'); return; }
+    const blob=await r.zip.generateAsync({type:'blob',mimeType:'application/epub+zip',compression:'DEFLATE',
+      compressionOptions:{level:parseInt(document.getElementById('optCompression')?.value||'6',10)||6}});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=epubSpellFixName(E.epubFile.name); a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const host=document.getElementById('epubAuditHost');
+    const audit=(window._epubAudits||{}).edit;
+    if(host&&audit) renderEpubAuditCard(host,audit,{key:'edit', fixAction:'fixEditEpubSpelling', fixed:{count:r.count}});
+    Toast.success('맞춤법 '+r.count+'곳을 고친 EPUB을 받았어요');
+  }catch(e){
+    Toast.error('맞춤법을 고치지 못했어요: '+(e?.message||'알 수 없는 오류'));
+  }finally{
+    if(btn) btn.disabled=false;
   }
 }
 

@@ -8,13 +8,15 @@
 //   JSZip
 // 내보내는 심볼:
 //   readEpubModel, auditEpubModel, auditEpubZip, findBrokenChars
-//   fixSpellingXhtml, fixEpubSpelling, epubAuditSummary
+//   fixSpellingXhtml, fixEpubSpelling, epubAuditSummary, epubSpellFixName, epubAuditOptions
+//   epubAuditGroups, epubAuditDetail, renderEpubAuditCard, showEpubAuditWord, showEpubAuditDetail
 //
-// ★ 엔진(이 파일 위쪽)은 DOM 비의존 — tests/run-tests.js가 Node에서 직접 실행
+// ★ 엔진(이 파일 위쪽)과 그룹·문구(epubAuditGroups·epubAuditDetail)는 DOM 비의존 — tests/run-tests.js가 Node에서 직접 실행
 // ★ 목차는 확인할 항목만 보여주고 고치지 않음 · 맞춤법만 고쳐서 새 EPUB (원본 zip은 그대로)
 // ════════════════════════════════════════════════
 
-/* global fixSpellingLine, _resolveSpellSkip, buildTocReview, validateEpubZip, _epubResolve, JSZip, yieldToMain */
+/* global fixSpellingLine, _resolveSpellSkip, buildTocReview, validateEpubZip, _epubResolve, JSZip, yieldToMain,
+   getSuspThreshold, getTextCleanupOpts */
 
 'use strict';
 
@@ -365,4 +367,152 @@ function epubAuditSummary(result){
   if(s&&n) return '맞춤법 '+fmt(s)+'곳 · 확인할 항목 '+fmt(n)+'건';
   if(s) return '맞춤법 '+fmt(s)+'곳 · 확인할 항목 없음';
   return '확인할 항목 '+fmt(n)+'건';
+}
+
+// 받는 파일 이름 — '작품.epub' → '작품_맞춤법.epub'
+function epubSpellFixName(name){
+  return String(name||'book').replace(/\.epub$/i,'')+'_맞춤법.epub';
+}
+
+// 화면에서 쓰는 검수 옵션 — 짧은 챕터 기준(설정 슬라이더) · 고치지 않을 표기(설정 '본문 정리')
+function epubAuditOptions(){
+  return {
+    threshold: typeof getSuspThreshold==='function'?getSuspThreshold():50,
+    skip: (typeof getTextCleanupOpts==='function'?getTextCleanupOpts().spellSkip:[])||[],
+  };
+}
+
+// ════════════════════════════════════════════════
+// 검수 카드 — 그룹·문구(순수) → renderEpubAuditCard(화면, 편집 탭·일괄 변환 공용)
+//   audit: auditEpubZip 결과 {model, result, structure}
+//   항목 kind → epubAuditDetail(audit, kind, i)로 미리보기
+// ════════════════════════════════════════════════
+function epubAuditGroups(audit){
+  const r=audit?.result, docs=audit?.model?.docs||[], items=audit?.model?.toc?.items||[];
+  if(!r) return [];
+  const h=i=>String(docs[i]?.heading||docs[i]?.path?.split('/').pop()||(i+1)+'번째 문서').slice(0,40);
+  const t=k=>String(items[k]?.title||'(제목 없음)').slice(0,40);
+  const spell=Object.entries(r.spell.words).sort((a,b)=>b[1]-a[1]).map(([w,n])=>({text:w+' '+n, kind:'word', i:w}));
+  const toc=[];
+  if(r.toc.none) toc.push({text:'목차 없음', kind:'none', i:0});
+  r.toc.notInToc.forEach(i=>toc.push({text:'목차에 없음 — '+h(i), kind:'notInToc', i}));
+  r.toc.order.forEach(k=>toc.push({text:'순서 다름 — '+t(k), kind:'order', i:k}));
+  r.toc.mismatch.forEach(m=>toc.push({text:'목차 '+t(m.tocIdx)+' · 본문 '+String(m.heading).slice(0,40), kind:'mismatch', i:m.tocIdx}));
+  r.toc.broken.forEach(k=>toc.push({text:'링크 깨짐 — '+t(k), kind:'tocBroken', i:k}));
+  r.toc.missing.forEach(m=>toc.push({text:(m.from===m.to?m.from+'화':m.from+'~'+m.to+'화')+' 없음', kind:'missing', i:0}));
+  r.toc.dups.forEach(d=>toc.push({text:d.num+'화 ×'+d.count, kind:'dups', i:0}));
+  if(r.toc.navNcxDiff) toc.push({text:'nav '+r.toc.navNcxDiff.nav+'개 · NCX '+r.toc.navNcxDiff.ncx+'개', kind:'navNcx', i:0});
+  const chapters=[];
+  r.chapters.empty.forEach(i=>chapters.push({text:'빈 챕터 — '+h(i), kind:'empty', i}));
+  r.chapters.short.forEach(i=>chapters.push({text:'짧은 챕터 — '+h(i)+' ('+(docs[i]?.len||0)+'자)', kind:'short', i}));
+  r.chapters.same.forEach((g,k)=>chapters.push({text:'같은 본문 — '+g.map(h).join(' = '), kind:'same', i:k}));
+  const broken=r.broken.map(b=>({text:h(b.doc)+' ('+b.count+'자)', kind:'broken', i:b.doc}));
+  const st=audit.structure, structure=[];
+  if(st) st.checks.forEach((c,k)=>{
+    if(c.na) structure.push({text:'해당 없음(EPUB2) — '+c.label, kind:null, i:k});
+    else if(!c.ok) structure.push({text:c.label+' — '+(c.issues[0]||''), kind:'structure', i:k});
+  });
+  return [
+    {id:'spell', label:'맞춤법', count:r.spell.count, entries:spell},
+    {id:'toc', label:'목차', count:toc.length, entries:toc},
+    {id:'chapters', label:'챕터', count:chapters.length, entries:chapters},
+    {id:'broken', label:'깨진 글자', count:broken.length, entries:broken},
+    {id:'structure', label:st?'구조 '+st.passed+'/'+st.total+' 통과':'구조', count:structure.filter(e=>e.kind).length, entries:structure},
+  ];
+}
+
+// 항목 미리보기 → {title, lines:[문장]}
+function epubAuditDetail(audit, kind, i){
+  const r=audit?.result, docs=audit?.model?.docs||[], items=audit?.model?.toc?.items||[];
+  if(!r) return {title:'', lines:[]};
+  const docTitle=d=>String(docs[d]?.heading||docs[d]?.path||'');
+  const tocDoc=k=>{ const p=items[k]?.path; return docs.findIndex(d=>d.path===p); };
+  switch(kind){
+    case 'word': return {title:String(i), lines:(r.spell.samples[i]||[]).map(s=>docTitle(s.doc)+' · '+s.text)};
+    case 'notInToc': case 'empty': case 'short':
+      return {title:docTitle(i), lines:[docs[i]?.preview||'(본문 없음)', '파일: '+(docs[i]?.path||'')]};
+    case 'broken': { const b=r.broken.find(x=>x.doc===i); return {title:docTitle(i), lines:['깨진 글자 '+(b?.count||0)+'자 · 예: '+(b?.sample||'')]}; }
+    case 'same': return {title:'같은 본문', lines:(r.chapters.same[i]||[]).map(d=>docTitle(d)+' · '+(docs[d]?.path||''))};
+    case 'order': case 'mismatch': case 'tocBroken': {
+      const d=tocDoc(i);
+      return {title:String(items[i]?.title||''), lines:['목차 링크: '+(items[i]?.href||''), d>=0?'본문 제목: '+docTitle(d):'연결된 본문 문서 없음']};
+    }
+    case 'missing': return {title:'빠진 화수', lines:['목차 제목의 화 번호가 건너뛰어요 — 실제로 빠졌는지 원본을 확인해 주세요']};
+    case 'dups': return {title:'중복 번호', lines:['같은 화 번호가 목차에 두 번 이상 있어요']};
+    case 'navNcx': return {title:'목차 두 개가 달라요', lines:['리더 앱마다 nav(EPUB3)나 NCX(EPUB2) 중 하나를 보여줘요 — 앱에 따라 목차가 다르게 보일 수 있어요']};
+    case 'none': return {title:'목차 없음', lines:['리더 앱에서 목차로 이동할 수 없어요']};
+    case 'structure': { const c=audit.structure?.checks?.[i]; return {title:String(c?.label||''), lines:(c?.issues||[]).slice()}; }
+    default: return {title:'', lines:[]};
+  }
+}
+
+// ── 화면 ──
+function _epubAuditStore(){ return (window._epubAudits=window._epubAudits||{}); }
+function _audEl(tag, cls, text){
+  const el=document.createElement(tag);
+  if(cls) el.className=cls;
+  if(text!=null) el.textContent=text;
+  return el;
+}
+// host: 카드를 그릴 요소 · audit: {model, result, structure} | null
+//   opts: {pending, key, fixAction, fixed:{count}, open}
+function renderEpubAuditCard(host, audit, opts={}){
+  if(!host) return;
+  if(opts.pending){ host.replaceChildren(_audEl('div','epub-audit-wait','EPUB 검수 중…')); return; }
+  if(!audit?.result){ host.replaceChildren(); return; }
+  const key=String(opts.key||'edit');
+  _epubAuditStore()[key]=audit;
+  const r=audit.result;
+  const det=_audEl('details','toc-review epub-audit'+((r.issues||(r.spell.count&&!opts.fixed))?' has-issues':''));
+  det.open=opts.open===true;
+  const fixedTxt=opts.fixed?('맞춤법 수정 완료 — '+opts.fixed.count+'곳'+(r.issues?' · 확인할 항목 '+r.issues+'건':'')):epubAuditSummary(r);
+  det.appendChild(_audEl('summary', null, 'EPUB 검수 — '+fixedTxt));
+  for(const g of epubAuditGroups(audit)){
+    const box=_audEl('div','toc-review-group');
+    box.appendChild(_audEl('div','toc-review-label', g.label+(g.id==='structure'?'':' '+g.count)));
+    const wrap=_audEl('div','toc-review-items');
+    if(!g.entries.length) wrap.appendChild(_audEl('span','epub-audit-none','이상 없음'));
+    g.entries.slice(0,30).forEach(e=>{
+      if(e.kind==null){ wrap.appendChild(_audEl('span','epub-audit-fact', e.text)); return; }
+      const b=_audEl('button','toc-review-item', e.text);
+      b.type='button';
+      b.dataset.action=e.kind==='word'?'epubAuditWord':'epubAuditShow';
+      b.dataset.key=key; b.dataset.kind=e.kind; b.dataset.i=String(e.i);
+      b.title='눌러서 내용 보기';
+      wrap.appendChild(b);
+    });
+    if(g.entries.length>30) wrap.appendChild(_audEl('span','toc-review-more','외 '+(g.entries.length-30)+'건'));
+    box.appendChild(wrap);
+    if(g.id==='spell'&&r.spell.count&&opts.fixAction&&!opts.fixed){
+      const row=_audEl('div','epub-audit-fix');
+      const fb=_audEl('button','btn btn-accent btn-sm','고쳐서 새 EPUB 받기');
+      fb.type='button'; fb.dataset.action=opts.fixAction; fb.dataset.key=key;
+      row.appendChild(fb);
+      row.appendChild(_audEl('span','epub-audit-none','대사 속 말투는 그대로 · 챕터 제목은 그대로 · 원본 파일은 바뀌지 않아요'));
+      box.appendChild(row);
+    }
+    det.appendChild(box);
+  }
+  const pv=_audEl('div','epub-audit-preview');
+  pv.hidden=true; pv.setAttribute('aria-live','polite');
+  det.appendChild(pv);
+  host.replaceChildren(det);
+}
+function _showAuditPreview(el, d){
+  const pv=el?.closest?.('details')?.querySelector?.('.epub-audit-preview');
+  if(!pv) return;
+  const nodes=[_audEl('div','epub-audit-preview-title', d.title)];
+  (d.lines.length?d.lines:['(보여줄 내용 없음)']).forEach(l=>nodes.push(_audEl('div','epub-audit-preview-line', l)));
+  pv.replaceChildren(...nodes);
+  pv.hidden=false;
+}
+function showEpubAuditWord(el){
+  const a=_epubAuditStore()[el?.dataset?.key||''];
+  if(a) _showAuditPreview(el, epubAuditDetail(a,'word', el.dataset.i));
+}
+function showEpubAuditDetail(el){
+  const a=_epubAuditStore()[el?.dataset?.key||''];
+  if(!a) return;
+  const i=parseInt(el.dataset.i,10);
+  _showAuditPreview(el, epubAuditDetail(a, el.dataset.kind, Number.isFinite(i)?i:0));
 }
