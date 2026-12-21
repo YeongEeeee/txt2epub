@@ -2048,6 +2048,11 @@ async function main(){
     check('[맞춤법] 저장·복원', /'optSpellFix'/.test((st.match(/const _CLEANUP_CHECKS=\[[^\]]*\]/) || [''])[0]) && /o\.optSpellSkip=/.test(st) && /optSpellSkip/.test((st.match(/function _applyCleanupSettings[\s\S]*?\n\}/) || [''])[0]));
     check('[맞춤법] 전후 비교 머리줄', /d\.stats\.spell\) parts\.push\('맞춤법 '/.test(st));
     check('[맞춤법] EventDelegate', /saveCleanupSpell:/.test(ui) && /_syncSpellPanel/.test(ui));
+    // 32-3. 일괄 변환 간격 분할 기본 켜짐 · 마지막 선택 기억
+    const co = read('core.js'), cv = read('convert.js');
+    check('[간격기본] 초기값은 저장된 선택(기본 켜짐)', /function _batchSplitPref\(\)\{ try\{ return localStorage\.getItem\('novelepub_batch_split_on'\)!=='0'; \}catch\(e\)\{ return true; \} \}/.test(co) && /batchSplit:\{enabled:_batchSplitPref\(\), template:'\{N\}화'\}/.test(co));
+    check('[간격기본] 토글을 바꾸면 기억', /localStorage\.setItem\('novelepub_batch_split_on', g\.enabled\?'1':'0'\)/.test(cv));
+    check('[간격기본] 전체 초기화도 마지막 선택', /_bStore\.set\(\{batchSplit:\{enabled:_batchSplitPref\(\),template:'\{N\}화'\}\}\)/.test(cv) && !/batchSplit:\{enabled:false/.test(cv + co));
   }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');

@@ -610,10 +610,12 @@ const _sStore  = StateManager.create('convert', {
   _autoSplitActive:false, // ★ Phase 10: 간격 분할 모드 (window._autoSplitActive 접근자 백킹 — parser.js)
   tocStrictContext:true   // ★ 선택 정규식 파이프라인 '엄격한 문맥 검증'(앞뒤 빈 줄) — parser.js getTocStrictContext 단일 기준
 });
+// ★ 일괄 변환 '간격 분할 일괄 적용' 기본 켜짐 — 사용자가 끈 적이 있으면('0') 그 선택을 기억
+function _batchSplitPref(){ try{ return localStorage.getItem('novelepub_batch_split_on')!=='0'; }catch(e){ return true; } }
 const _bStore  = StateManager.create('batch', {
   txtFiles:[], coverMap:{}, results:[], urlCoverFile:null,
   patterns:{}, sampleTexts:{}, totalChs:{},
-  splitModes:{}, batchSplit:{enabled:false, template:'{N}화'}   // ★ v3: 일괄 변환 간격 분할 (convert.js _resolveBatchSplit)
+  splitModes:{}, batchSplit:{enabled:_batchSplitPref(), template:'{N}화'}   // ★ v3: 일괄 변환 간격 분할 (convert.js _resolveBatchSplit) · 기본 켜짐
 });
 const _eStore  = StateManager.create('edit', {
   epubFile:null, epubZip:null, chapters:[], spineOrder:[],

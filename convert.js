@@ -2699,6 +2699,7 @@ function _ensureBatchSplitControls(){
     const g={...(B.batchSplit||{})};
     g.enabled=!!e.target?.checked;
     _bStore.set({batchSplit:g});
+    try{ localStorage.setItem('novelepub_batch_split_on', g.enabled?'1':'0'); }catch(e){}   // ★ 마지막 선택 기억 (core.js _batchSplitPref)
     _syncBatchSplitControls();
     (B.txtFiles||[]).forEach((_,i)=>_syncBatchModeBadge(i));
     if(g.enabled) Toast.info('모든 파일을 간격 분할(N화)로 변환해요. 파일별 설정이 있으면 그 값이 우선이에요.',3500);
@@ -4256,7 +4257,7 @@ function resetBatchCover(){
 async function resetBatchAll(){
   if(!await Toast.confirm('일괄 변환 탭의 모든 파일을 초기화할까요?')) return;
   resetBatchTxt();resetBatchCover();
-  _bStore.set({batchSplit:{enabled:false,template:'{N}화'}});   // ★ v3: 전역 간격 분할 토글도 해제
+  _bStore.set({batchSplit:{enabled:_batchSplitPref(),template:'{N}화'}});   // ★ 전역 간격 분할 토글은 마지막 선택으로 (기본 켜짐)
   _syncBatchSplitControls();
   setShown(document.getElementById('batchResetBar'),false);
   ['batchProgWrap','batchResultBox','batchErrBox'].forEach(id=>{

@@ -946,6 +946,25 @@
 - 사용성 시험(접힌 기능을 찾을 수 있는지)은 하지 않음 — 감지 실패 시 자동 펼침만 테스트로 보장
 
 
+### Phase 41 — 맞춤법 자동 수정 · 일괄 간격 분할 기본 켜짐
+
+> 설계 `docs/superpowers/specs/2026-12-22-spellfix-batch-interval-default-design.md` · 계획 `docs/superpowers/plans/2026-12-22-spellfix-batch-interval-default.md`
+
+- `SPELL_RULES` (parser.js) — 내장 사전 25개 규칙: typo 23개(서술·대사 모두) · speech 2개(`ㄹ께→ㄹ게` · `어떻해→어떡해`, 서술에서만)
+- `splitDialogueSpans` — `“” ‘’ 「」 『』 " '` 대사 구간, 닫는 짝이 없으면 줄 끝까지 대사
+- `fixSpellingLine` — 사전 글자가 없는 줄은 정규식 묶음을 건너뜀(`_SPELL_ANY_RX`) · `applyTextCleanup` 마지막 단계(`opts.spellFix` · `opts.spellSkip`) → 변환·일괄·미리보기·편집 공통, 제목은 그대로
+- 설정 탭 `optSpellFix` · `optSpellSkip`(고치지 않을 표기) · 전후 비교 `맞춤법 N곳`
+- 일괄 변환 `batchSplit.enabled` 초기값 = `_batchSplitPref()`(기본 켜짐, 끄면 기억) · 전체 초기화도 같은 값
+- 제외: `일부로→일부러` — '전체의 일부로 편입' 같은 정상 문장과 구별 불가
+
+| 측정 (Node 22, `npm test`) | 이전 | Phase 41 |
+|---|---|---|
+| 10만 줄 맞춤법 수정 (8만 5,714곳) | — | 165~174ms |
+| 정상 문장 오탐 (시험 8문장) | — | 0 |
+| 회귀 테스트 | 622 | **640** |
+
+---
+
 ### Phase 40 — 간격 분할 v2 (글자 수 기준 · 전체 최적화 · 파일 안 제목 찾기)
 
 > 수치는 main(`c87a878`)과 같은 측정기·같은 입력으로 나란히 측정 (`docs/baseline.md` §18).
