@@ -2044,7 +2044,7 @@ async function main(){
     // 32-2. 설정 UI · 저장 · 전후 비교 연결
     const html = read('index.html'), st = read('settings.js'), ui = read('ui-state.js'), ps = read('parser.js');
     check('[맞춤법] 설정 토글·예외 입력', /id="optSpellFix" data-input-action="saveCleanupSpell"/.test(html) && /<div id="optSpellPanel" class="opt-subpanel" hidden>/.test(html) && /id="optSpellSkip"[^>]*data-input-action="saveExtraSettings"/.test(html));
-    check('[맞춤법] 옵션 읽기', /spellFix:\s*el\('optSpellFix'\)\?\.checked===true/.test(ps) && /spellSkip:\s*\(el\('optSpellSkip'\)\?\.value\|\|''\)\.split\(','\)/.test(ps));
+    check('[맞춤법] 옵션 읽기', /spellFix:\s*el\('optSpellFix'\)\?\.checked===true/.test(ps) && /spellSkip:\s*\(el\('optSpellSkip'\)\?\.value\|\|''\)\.split\(\/\[,\\s、，\]\+\/\)/.test(ps));
     check('[맞춤법] 저장·복원', /'optSpellFix'/.test((st.match(/const _CLEANUP_CHECKS=\[[^\]]*\]/) || [''])[0]) && /o\.optSpellSkip=/.test(st) && /optSpellSkip/.test((st.match(/function _applyCleanupSettings[\s\S]*?\n\}/) || [''])[0]));
     check('[맞춤법] 전후 비교 머리줄', /d\.stats\.spell\) parts\.push\('맞춤법 '/.test(st));
     check('[맞춤법] EventDelegate', /saveCleanupSpell:/.test(ui) && /_syncSpellPanel/.test(ui));
@@ -2053,6 +2053,38 @@ async function main(){
     check('[간격기본] 초기값은 저장된 선택(기본 켜짐)', /function _batchSplitPref\(\)\{ try\{ return localStorage\.getItem\('novelepub_batch_split_on'\)!=='0'; \}catch\(e\)\{ return true; \} \}/.test(co) && /batchSplit:\{enabled:_batchSplitPref\(\), template:'\{N\}화'\}/.test(co));
     check('[간격기본] 토글을 바꾸면 기억', /localStorage\.setItem\('novelepub_batch_split_on', g\.enabled\?'1':'0'\)/.test(cv));
     check('[간격기본] 전체 초기화도 마지막 선택', /_bStore\.set\(\{batchSplit:\{enabled:_batchSplitPref\(\),template:'\{N\}화'\}\}\)/.test(cv) && !/batchSplit:\{enabled:false/.test(cv + co));
+    // 32-4. 최종 검토 수정
+    const ps0 = () => read('parser.js');
+    const appJs = ['parser.js', 'epub-gen.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
+    const lb = appJs.filter(f => /\(\?<[=!]/.test(read(f)));
+    check('[맞춤법] Safari 15 — 앱 JS에 정규식 lookbehind 없음 (16.4 미만은 parser.js 전체 구문 오류)', lb.length === 0, lb.join(','));
+    const fp2 = ['지역활동에 참여했다.', '무역활동이 활발했다.', '지역활성화 정책.', '죽이지는 않되, 고통은 주어라.', '먹지도 않되 마시지도 않는다.', '하진 않되 지켜보거라.', '라울께 보고했다.', '가을께 돌아오겠다.', '마을께 다다랐다.', '열 살께 일이다.'];
+    check('[맞춤법] 정상 문장 오탐 0 — 역활 합성어·지는/지도/진 않되·이름/때 뒤 께', fp2.every(t => fix(t, none).text === t), JSON.stringify(fp2.map(t => fix(t, none).text).filter((t, k) => t !== fp2[k])));
+    check('[맞춤법] 고치지 않은 곳은 횟수에 넣지 않음', fix('먹지 않되 마신다.', none).hits.length === 0 && fix('그건 않되.', none).text === '그건 안 되.');
+    const ml = clean([['1화', '"오늘은 내가\n할께요." 그가 말했다.\n내가 할께.\n\n할께. 마지막 줄.']], { spellFix: true }).chapters[0][1];
+    check('[맞춤법] 여러 줄 대사 — 앞 줄에서 열린 따옴표가 닫힐 때까지 대사 (빈 줄에서 초기화)', ml === '"오늘은 내가\n할께요." 그가 말했다.\n내가 할게.\n\n할게. 마지막 줄.', JSON.stringify(ml));
+    check('[맞춤법] 줄 앞쪽 짝 없는 닫는 따옴표 앞은 대사', fix('할께요.” 그가 웃었다. 내가 할께.', none).text === '할께요.” 그가 웃었다. 내가 할게.');
+    check('[맞춤법] 채팅·시스템 괄호 [] 【】 안도 대사', fix('[민수: 제가 할께요] 【할께요】 내가 할께.', none).text === '[민수: 제가 할께요] 【할께요】 내가 할게.');
+    check('[맞춤법] 무협 고어 \'내노라\'는 대사에서 그대로', fix('"목숨을 내노라!" 내노라하는 고수.', none).text === '"목숨을 내노라!" 내로라하는 고수.');
+    const sk2 = clean([['1화', '내가 할께. 금새 됬다.']], { spellFix: true, spellSkip: ['할께', '금새'] }).chapters[0][1];
+    check('[맞춤법] 예외 표기는 쓴 그대로(할께)도 인식', sk2 === '내가 할께. 금새 됐다.', sk2);
+    check('[맞춤법] 예외 표기 구분 — 쉼표·공백·、', /\.split\(\/\[,\\s、，\]\+\/\)/.test(ps0()));
+    // 간격 분할(전역 자동)이라도 목차 감지가 '준비'면 감지 목차 그대로 — 프롤로그·외전·제목 보존
+    let PICK = () => null;
+    try { PICK = vm.runInContext('pickBatchChapterMode', sandbox('convert.js', ['pickBatchChapterMode'])); } catch (x) {}   // 이전 코드에는 없음 → 실패로 기록
+    const gS = { total: 0, source: 'global' }, fS = { total: 30, source: 'file' };
+    check('[간격기본] 전역 자동 + 감지 준비 → 감지 목차 · 그 밖 → 간격 분할 · 파일별 지정은 항상 간격 분할',
+      PICK(gS, { state: 'ok' }) === 'pattern' && PICK(gS, { state: 'warn' }) === 'interval' && PICK(gS, { state: 'fail' }) === 'interval' && PICK(fS, { state: 'ok' }) === 'interval' && PICK(null, null) === 'pattern');
+    const exLines = ['프롤로그', '', '시작 이야기.', ''];
+    for (let k = 1; k <= 30; k++) exLines.push(`${k}화`, '', `${k}화 본문이다. 그는 길을 걸었다.`, '');
+    for (let k = 1; k <= 3; k++) exLines.push(`외전 ${k}화`, '', `외전 ${k} 본문.`, '');
+    const exTxt = exLines.join('\n');
+    const cB = sandbox('convert.js', ['_findExactPreset', 'collectBatchNotes', 'formatBatchNotes', 'classifyBatchDetection', 'analyzeBatchText'], { _BATCH_PRESETS: [], detectToc: G('detectToc'), parseChapterRange: G('parseChapterRange'), buildTocReview: G('buildTocReview') });
+    const exV = vm.runInContext('analyzeBatchText', cB)(exTxt, '작품 1-30 완결.txt', '', {}).verdict;
+    const exCh = G('splitChapters')(exTxt, '', { range: G('parseChapterRange')('작품 1-30 완결.txt') });
+    check('[간격기본] 프롤로그 + 1~30화 + 외전 3화(파일명 1-30) → 감지 목차 34개 그대로', PICK(gS, exV) === 'pattern' && exCh.length === 34 && exCh[0][0] === '프롤로그' && exCh[33][0] === '외전 3화', exV.state + ' ' + exCh.length);
+    check('[간격기본] 일괄 변환 루프가 pickBatchChapterMode로 결정 (전역 정규식도 감지에 사용)',
+      /const an=analyzeBatchText\(rawN, f\.name, B\.patterns\[i\]\|\|globalPat, _batchDetectOpts\(\)\);/.test(cv) && /if\(pickBatchChapterMode\(split, an\.verdict\)==='pattern'\)\{ split=null; autoPat=an\.verdict\.autoPat\|\|''; usedDetect=true; \}/.test(cv));
   }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');

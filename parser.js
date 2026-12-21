@@ -1824,15 +1824,16 @@ function normalizeSymbolsLine(s, quoteStyle='keep'){
 const SPELL_RULES=[
   ['typo','됬','됐',/됬/g],
   ['typo','몇일','며칠',/몇일(?![까지])/g],
-  ['typo','역활','역할',/역활/g],
+  // 역활 뒤에 조사·문장부호가 올 때만 ('지역활동'·'무역활동'·'지역활성화'는 정상 합성어)
+  ['typo','역활','역할',/역활(?=[을이은의도과와에만로]|[^가-힣]|$)/g],
   ['typo','오랫만','오랜만',/오랫만/g],
   ['typo','왠일','웬일',/왠일/g],
   ['typo','왠만','웬만',/왠만/g],
   ['typo','웬지','왠지',/웬지/g],
-  ['typo','금새','금세',/(?<![가-힣])금새(?![가-힣])/g],
+  // ★ 정규식 lookbehind 금지 — Safari 16.4 미만에서 parser.js 전체가 구문 오류 (README 권장 Safari 15+)
+  ['typo','금새','금세',/(^|[^가-힣])금새(?![가-힣])/g,(m,p)=>p+'금세'],
   ['typo','설겆이','설거지',/설겆이/g],
   ['typo','어의없','어이없',/어의없/g],
-  ['typo','내노라','내로라',/내노라/g],
   ['typo','짜집기','짜깁기',/짜집기/g],
   ['typo','곰곰히','곰곰이',/곰곰히/g],
   ['typo','깨끗히','깨끗이',/깨끗히/g],
@@ -1843,11 +1844,14 @@ const SPELL_RULES=[
   ['typo','뒤치닥거리','뒤치다꺼리',/뒤치닥거리/g],
   ['typo','넓직','널찍',/넓직/g],
   ['typo','않돼','안 돼',/않돼/g],
-  ['typo','않되','안 되',/(?<!지\s?)않되/g],
+  // '-지(는·도·만) 않되'·'-진 않되'는 정상 연결 어미 — 앞부분을 함께 잡아 그대로 돌려줌
+  ['typo','않되','안 되',/(지[는도만]?\s*|진\s*)?않되/g,(m,p)=>p?m:'안 되'],
   ['typo','되요','돼요',/되요/g],
-  // ㄹ께 → ㄹ게: 미래·의지 어미로 쓰이는 받침 ㄹ 음절만 ('칠월께'·'얼굴께'·'선생님께'는 제외)
-  ['speech','ㄹ께','ㄹ게',/([할갈볼줄올될잘살알놀쓸둘울을])께(?=요|[\s.,!?…~"”'’」』)]|$)/g,(m,p1)=>p1+'게'],
+  // ㄹ께 → ㄹ게: 미래·의지 어미 — 뒤에 '요'나 문장부호가 올 때만 ('라울께 보고'·'가을께 돌아'·'열 살께 일'은 높임·때 '께')
+  ['speech','ㄹ께','ㄹ게',/([할갈볼줄올될잘살알놀쓸둘울을])께(?=요|[.,!?…~"”'’」』)\]】]|$)/g,(m,p1)=>p1+'게'],
   ['speech','어떻해','어떡해',/어떻해/g],
+  // 무협 고어 '내노라'(내놓아라)는 대사에 나옴 — 서술의 '내노라하는'만 '내로라'로
+  ['speech','내노라','내로라',/내노라/g],
 ].map(([tier,from,to,rx,rep])=>({tier, from, to, rx, rep:rep||to, label:from+'→'+to}));
 const _SPELL_TYPO=SPELL_RULES.filter(r=>r.tier==='typo');
 const _SPELL_SPEECH=SPELL_RULES.filter(r=>r.tier==='speech');
@@ -1855,40 +1859,82 @@ const _SPELL_SPEECH=SPELL_RULES.filter(r=>r.tier==='speech');
 const _SPELL_ANY_RX=new RegExp(SPELL_RULES.map(r=>r.from==='ㄹ께'?'께':r.from).join('|'));
 const _SPELL_SPEECH_RX=new RegExp(_SPELL_SPEECH.map(r=>r.from==='ㄹ께'?'께':r.from).join('|'));
 
-// 대사 구간 나누기 — “…” ‘…’ 「…」 『…』 "…" '…' (따옴표 포함) · 닫는 짝이 없으면 여는 따옴표부터 줄 끝까지 대사
-//   조각을 이으면 원래 줄과 같음
-const _DLG_PAIRS={'“':'”','‘':'’','「':'」','『':'』','"':'"',"'":"'"};
-function splitDialogueSpans(line){
+// 사용자가 적은 예외 표기 → 건너뛸 규칙 키(from) — '할께'처럼 규칙이 고칠 실제 표기를 적어도 인식
+function _resolveSpellSkip(entries){
+  const out=new Set();
+  const list=(entries||[]).map(x=>String(x).trim()).filter(Boolean);
+  if(!list.length) return out;
+  for(const r of SPELL_RULES){
+    const rx=new RegExp(r.rx.source);
+    if(list.some(e=>e===r.from||rx.test(e))) out.add(r.from);
+  }
+  return out;
+}
+
+// 대사 구간 — 여는 글자 → 닫는 글자. [] 【】는 채팅·시스템 창 대사
+const _DLG_PAIRS={'“':'”','‘':'’','「':'」','『':'』','"':'"',"'":"'",'[':']','【':'】'};
+const _DLG_CLOSE_ONLY=new Set(['”','’','」','』',']','】']);
+const _DLG_ANY_RX=/["'“‘「『\[【”’」』\]】]/;
+// 한 줄 대사 구간 나누기 + 다음 줄로 이어지는 열린 따옴표(carry: 기다리는 닫는 글자, 없으면 '')
+//   · carry가 있으면 그 닫는 글자까지 대사 (없으면 줄 전체가 대사, carry 유지)
+//   · carry가 없는데 여는 글자보다 짝 없는 닫는 글자(” 」 』 ] 】 ’)가 먼저 나오면 거기까지 앞 줄에서 이어진 대사
+//   · 닫히지 않은 여는 글자는 줄 끝까지 대사이고 다음 줄로 carry
+function _dialogueScan(line, carry){
   const s=String(line??'');
   const out=[];
-  let i=0, start=0;
+  let i=0, start=0, wait=carry||'';
+  if(wait){
+    const end=s.indexOf(wait);
+    if(end<0) return {spans:s?[{text:s, dialogue:true}]:[], carry:wait};
+    out.push({text:s.slice(0,end+1), dialogue:true});
+    i=start=end+1; wait='';
+  }else{
+    for(let k=0;k<s.length;k++){
+      const ch=s[k];
+      if(_DLG_PAIRS[ch]!==undefined) break;
+      if(_DLG_CLOSE_ONLY.has(ch)){ out.push({text:s.slice(0,k+1), dialogue:true}); i=start=k+1; break; }
+    }
+  }
   while(i<s.length){
     const close=_DLG_PAIRS[s[i]];
     if(close===undefined){ i++; continue; }
     if(i>start) out.push({text:s.slice(start,i), dialogue:false});
     const end=s.indexOf(close, i+1);
-    const stop=end<0?s.length:end+1;
-    out.push({text:s.slice(i,stop), dialogue:true});
-    i=start=stop;
+    if(end<0){ out.push({text:s.slice(i), dialogue:true}); return {spans:out, carry:close}; }
+    out.push({text:s.slice(i,end+1), dialogue:true});
+    i=start=end+1;
   }
   if(start<s.length) out.push({text:s.slice(start), dialogue:false});
-  return out;
+  return {spans:out, carry:''};
+}
+// 대사 구간 나누기 (한 줄 단독) — 조각을 이으면 원래 줄과 같음
+function splitDialogueSpans(line){
+  return _dialogueScan(line, '').spans;
 }
 
-// 한 줄 고치기 → {text, hits:[라벨...]} · skip: 고치지 않을 원래 표기(Set, 예: '금새', 'ㄹ께')
-function fixSpellingLine(line, skip){
+// 한 줄 고치기 → {text, hits:[라벨...], carry} · skip: 건너뛸 규칙 키(Set, 예: '금새', 'ㄹ께')
+//   carry: 앞 줄에서 닫히지 않은 따옴표의 닫는 글자 (applyTextCleanup이 챕터 안에서 이어 줌)
+function fixSpellingLine(line, skip, carry=''){
   const s=String(line??'');
   const hits=[];
-  if(!_SPELL_ANY_RX.test(s)) return {text:s, hits};
+  const nextCarry=()=>(carry||_DLG_ANY_RX.test(s))?_dialogueScan(s, carry).carry:'';
+  if(!_SPELL_ANY_RX.test(s)) return {text:s, hits, carry:nextCarry()};
   const sk=(skip&&typeof skip.has==='function')?skip:new Set();   // instanceof 대신 — 다른 실행 영역(Worker·테스트 vm)의 Set도 허용
-  const run=(t,r)=>t.replace(r.rx,(...a)=>{ hits.push(r.label); return typeof r.rep==='function'?r.rep(...a):r.rep; });
+  // 실제로 바뀐 곳만 횟수에 넣음 (않되처럼 앞부분을 잡아 그대로 돌려주는 규칙)
+  const run=(t,r)=>t.replace(r.rx,(...a)=>{
+    const m=a[0];
+    const out=typeof r.rep==='function'?r.rep(...a):r.rep;
+    if(out!==m) hits.push(r.label);
+    return out;
+  });
   let t=s;
   for(const r of _SPELL_TYPO) if(!sk.has(r.from)) t=run(t,r);
+  const scan=(carry||_DLG_ANY_RX.test(t))?_dialogueScan(t, carry):{spans:[{text:t, dialogue:false}], carry:''};
   const speech=_SPELL_SPEECH.filter(r=>!sk.has(r.from));
   if(speech.length&&_SPELL_SPEECH_RX.test(t)){
-    t=splitDialogueSpans(t).map(sp=>sp.dialogue?sp.text:speech.reduce((acc,r)=>run(acc,r), sp.text)).join('');
+    t=scan.spans.map(sp=>sp.dialogue?sp.text:speech.reduce((acc,r)=>run(acc,r), sp.text)).join('');
   }
-  return {text:t, hits};
+  return {text:t, hits, carry:scan.carry};
 }
 
 // 설정 탭 '본문 정리' 옵션 읽기 (UI 전용)
@@ -1903,7 +1949,7 @@ function getTextCleanupOpts(){
     symbols:      el('optNormalizeSymbols')?.checked===true,
     quoteStyle:   el('optQuoteStyle')?.value||'keep',
     spellFix:     el('optSpellFix')?.checked===true,
-    spellSkip:    (el('optSpellSkip')?.value||'').split(',').map(s=>s.trim()).filter(Boolean),
+    spellSkip:    (el('optSpellSkip')?.value||'').split(/[,\s、，]+/).map(s=>s.trim()).filter(Boolean),
   };
 }
 
@@ -1933,12 +1979,17 @@ function applyTextCleanup(chapters, opts={}){
   }
   // ★ 맞춤법 자동 수정 — 본문 줄만 (제목 c[0]은 그대로), 대사 속 말투는 fixSpellingLine이 보호
   if(opts.spellFix){
-    const skip=new Set((opts.spellSkip||[]).map(x=>String(x).trim()).filter(Boolean));
-    bodies=bodies.map(lines=>lines.map(l=>{
-      const r=fixSpellingLine(l, skip);
-      if(r.hits.length){ stats.spell+=r.hits.length; for(const h of r.hits) stats.spellWords[h]=(stats.spellWords[h]||0)+1; }
-      return r.text;
-    }));
+    const skip=_resolveSpellSkip(opts.spellSkip);
+    bodies=bodies.map(lines=>{
+      let carry='';   // 여러 줄 대사 — 열린 따옴표를 다음 줄로 (빈 줄에서 초기화: 닫는 짝 없는 따옴표가 챕터 끝까지 번지지 않게)
+      return lines.map(l=>{
+        if(!l.trim()){ carry=''; return l; }
+        const r=fixSpellingLine(l, skip, carry);
+        carry=r.carry;
+        if(r.hits.length){ stats.spell+=r.hits.length; for(const h of r.hits) stats.spellWords[h]=(stats.spellWords[h]||0)+1; }
+        return r.text;
+      });
+    });
   }
   const out=chapters.map((c,k)=>{
     const o=[c[0], bodies[k].join('\n')];

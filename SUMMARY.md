@@ -950,18 +950,21 @@
 
 > 설계 `docs/superpowers/specs/2026-12-22-spellfix-batch-interval-default-design.md` · 계획 `docs/superpowers/plans/2026-12-22-spellfix-batch-interval-default.md`
 
-- `SPELL_RULES` (parser.js) — 내장 사전 25개 규칙: typo 23개(서술·대사 모두) · speech 2개(`ㄹ께→ㄹ게` · `어떻해→어떡해`, 서술에서만)
-- `splitDialogueSpans` — `“” ‘’ 「」 『』 " '` 대사 구간, 닫는 짝이 없으면 줄 끝까지 대사
+- `SPELL_RULES` (parser.js) — 내장 사전 25개 규칙: typo 22개(서술·대사 모두) · speech 3개(`ㄹ께→ㄹ게` · `어떻해→어떡해` · `내노라→내로라`, 서술에서만)
+- `_dialogueScan` / `splitDialogueSpans` — `“” ‘’ 「」 『』 " '`와 채팅·시스템 창 `[]` `【】`를 대사로, 닫는 짝이 없으면 다음 줄까지 이어서(빈 줄에서 초기화), 줄 앞쪽 짝 없는 닫는 따옴표 앞도 대사
+- 정규식 lookbehind 미사용 — Safari 16.4 미만에서 parser.js 전체가 구문 오류가 되므로 (README 권장 Safari 15+), 테스트로 막음
 - `fixSpellingLine` — 사전 글자가 없는 줄은 정규식 묶음을 건너뜀(`_SPELL_ANY_RX`) · `applyTextCleanup` 마지막 단계(`opts.spellFix` · `opts.spellSkip`) → 변환·일괄·미리보기·편집 공통, 제목은 그대로
 - 설정 탭 `optSpellFix` · `optSpellSkip`(고치지 않을 표기) · 전후 비교 `맞춤법 N곳`
 - 일괄 변환 `batchSplit.enabled` 초기값 = `_batchSplitPref()`(기본 켜짐, 끄면 기억) · 전체 초기화도 같은 값
+- `pickBatchChapterMode` (convert.js) — 전역 간격 분할이라도 `analyzeBatchText` 판정이 '준비'면 감지 목차 그대로 (간격 분할은 화수를 맞추느라 프롤로그·외전을 이웃 화에 합치고 제목을 N화로 바꿈 — 최종 검토에서 발견)
 - 제외: `일부로→일부러` — '전체의 일부로 편입' 같은 정상 문장과 구별 불가
 
 | 측정 (Node 22, `npm test`) | 이전 | Phase 41 |
 |---|---|---|
-| 10만 줄 맞춤법 수정 (8만 5,714곳) | — | 165~174ms |
-| 정상 문장 오탐 (시험 8문장) | — | 0 |
-| 회귀 테스트 | 622 | **640** |
+| 10만 줄 맞춤법 수정 (8만 5,714곳) | — | 273~276ms |
+| 정상 문장 오탐 (시험 18문장) | — | 0 |
+| 프롤로그 + 1~30화 + 외전 3화 (일괄 기본값) | 34개 (패턴) | 34개 (감지 목차 우선) |
+| 회귀 테스트 | 622 | **652** |
 
 ---
 

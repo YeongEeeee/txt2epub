@@ -2628,6 +2628,14 @@ function _resolveBatchSplit(i){
   if(g.enabled) return {total:0, template:tpl, titleMode, source:'global'};
   return null;
 }
+// ★ 전역 간격 분할(자동 화수)이라도 목차 감지가 '준비'(파일명 화수와 오차 5% 이내)면 감지 목차 그대로
+//   — 간격 분할은 화수를 맞추느라 프롤로그·외전을 이웃 화에 합치고 제목을 N화로 바꿈
+//   파일별로 화수를 지정한 간격 분할은 사용자가 고른 것이므로 항상 간격 분할 (순수 함수)
+function pickBatchChapterMode(split, verdict){
+  if(!split) return 'pattern';
+  if(split.source==='global'&&verdict?.state==='ok') return 'pattern';
+  return 'interval';
+}
 // computeIntervalSplit 옵션으로 변환 (미리보기·실제 변환 공용)
 function _batchSplitOpts(split){
   return split?.titleMode==='line'
@@ -2702,7 +2710,7 @@ function _ensureBatchSplitControls(){
     try{ localStorage.setItem('novelepub_batch_split_on', g.enabled?'1':'0'); }catch(e){}   // ★ 마지막 선택 기억 (core.js _batchSplitPref)
     _syncBatchSplitControls();
     (B.txtFiles||[]).forEach((_,i)=>_syncBatchModeBadge(i));
-    if(g.enabled) Toast.info('모든 파일을 간격 분할(N화)로 변환해요. 파일별 설정이 있으면 그 값이 우선이에요.',3500);
+    if(g.enabled) Toast.info('목차 감지가 파일명 화수와 맞는 파일은 감지된 목차 그대로, 나머지는 간격 분할(N화)로 변환해요. 파일별 설정이 있으면 그 값이 우선이에요.',4000);
   });
   ti.addEventListener('input',e=>{
     const g={...(B.batchSplit||{})};
@@ -3998,7 +4006,13 @@ async function startBatch(onlyIdx){
         const raw=await fileToText(f);
         let chapters;
         // ★ v3 이식: 간격 분할(N화) 분기 — 파일별 설정 > 전역 토글 (엔진: computeIntervalSplit, 조립: TocModel)
-        const split=_resolveBatchSplit(i);
+        let split=_resolveBatchSplit(i);
+        let autoPat='', usedDetect=false;
+        if(split&&split.source==='global'){
+          const rawN=raw.replace(/\r\n?/g,'\n');
+          const an=analyzeBatchText(rawN, f.name, B.patterns[i]||globalPat, _batchDetectOpts());
+          if(pickBatchChapterMode(split, an.verdict)==='pattern'){ split=null; autoPat=an.verdict.autoPat||''; usedDetect=true; }
+        }
         if(split){
           const lines=raw.replace(/\r\n?/g,'\n').split('\n');
           const n=split.total>0?split.total:(B.totalChs?.[i]||estimateIntervalTotal(lines, f.name));
@@ -4007,7 +4021,7 @@ async function startBatch(onlyIdx){
           const stEl=document.getElementById('bst_'+i);
           if(stEl) stEl.textContent='변환 중... (간격 분할 '+chapters.length+'화)';
         } else {
-          const pattern=(B.patterns[i]||globalPat);
+          const pattern=(B.patterns[i]||autoPat||globalPat);
           // ★ 파일명 화수 범위('1-201 완결')로 목차 감지 보정
           chapters=splitChapters(raw,pattern,{
             range:parseChapterRange(f.name),
@@ -4025,7 +4039,7 @@ async function startBatch(onlyIdx){
         B.results.push({name:batchEpubName(title, i, B.results),blob,idx:i});
         if(item)item.className='batch-item done';
         const _doneEl=document.getElementById('bst_'+i);
-        if(_doneEl) _doneEl.textContent='완료 · '+chapters.filter(([h])=>h!=='서문').length+'화'+(split?' (간격 분할)':'');
+        if(_doneEl) _doneEl.textContent='완료 · '+chapters.filter(([h])=>h!=='서문').length+'화'+(split?' (간격 분할)':usedDetect?' (감지된 목차)':'');
         document.getElementById('bpb_'+i).style.width='100%';
       }catch(e){
         // ★ 개별 파일 오류: 해당 항목만 실패 표시 후 루프 계속 (전체 중단 없음)
