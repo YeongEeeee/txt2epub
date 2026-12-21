@@ -30,6 +30,7 @@
  *  23. Phase 32 (UI 정제 3단계 — 디자인 축소): CSS 리터럴 0 · 무한 애니메이션 1 · 화면 이모지 0 → SVG 아이콘 · JS 인라인 스타일 → 클래스·hidden
  *  24. Phase 33 (UI 정제 4단계 — 정보 구조): 기본 경로만 펼침(분할 규칙·목차 편집·삽화 접기) · 데스크톱 2단 · 레이아웃 이동 방지
  *  25. Phase 34 (신뢰 기능): EPUB 구조 검사(생성 EPUB 통과 · 일부러 망가뜨린 11종 검출) · 실제 XHTML·CSS 미리보기 · 본문 정리 전후 비교
+ *  33. EPUB 검수: 목차에 없는 챕터·순서·제목 불일치·화수·nav/NCX·빈/짧은·같은 본문·깨진 글자·EPUB2 구조 · 맞춤법 고친 EPUB
  *  31. Phase 40 (간격 분할 v2): 글자 수 기준 · 전체 최적화 · 파일 안 제목 찾기(번호 흐름·반복 구분선·머리줄·드문 빈 줄) — 정답을 아는 합성 원고로 정확도 하한
  *  30. Phase 39 (일괄 변환 편의): 제목 그대로·검색어만 정리·직접 고치기 · 표지 검색 결과가 실제 변환 표지로 · 표지 없는 파일 차례로 · 실패한 파일만 다시 · 완료 알림
  *  29. Phase 38 (일괄 변환 한 화면): 한 줄 드롭존 · 표지·공통 설정 접기(요약 줄) · 진행 막대는 변환 시작 후 · '확인 필요만' · 하단 바 상태
@@ -854,7 +855,7 @@ async function main(){
   // ── 10. Phase 15 — 성능·보안 ──
   {
     const read = readRoot;
-    const APP_JS = ['parser.js', 'epub-gen.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const APP_JS = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const srcs = Object.fromEntries(APP_JS.map(f => [f, read(f)]));
     const html = read('index.html'), eg = srcs['epub-gen.js'], conv = srcs['convert.js'], ui = srcs['ui-state.js'], st = srcs['settings.js'];
 
@@ -963,7 +964,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), ui = read('ui-state.js'), conv = read('convert.js'), core = read('core.js'), css = read('style.css');
-    const allJs = ['parser.js', 'epub-gen.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'].map(read).join('\n');
+    const allJs = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'].map(read).join('\n');
     // 12-1. 변환 진행 상태 — S.converting 단일 소스
     check('[상태] S 초기 상태에 converting:false', /converting:false,/.test(core));
     check('[상태] 모듈 변수 _convertRunning 제거 → S.converting 사용', !/_convertRunning/.test(allJs) && /if\(S\.converting\)\{Toast\.info/.test(conv) && (conv.match(/S\.converting=false;/g) || []).length >= 2);
@@ -1462,7 +1463,7 @@ async function main(){
     // 22-1. 스크립트: theme-boot.js만 동기(head), 나머지는 defer + 원래 실행 순서 유지
     const tags = [...html.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)].map(m => ({ src: m[1], attrs: m[2] }));
     const order = tags.map(t => t.src);
-    check('[정제2] 스크립트 순서 유지', JSON.stringify(order) === JSON.stringify(['theme-boot.js', 'lib/jszip.min.js', 'parser.js', 'epub-gen.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js']), order.join(','));
+    check('[정제2] 스크립트 순서 유지', JSON.stringify(order) === JSON.stringify(['theme-boot.js', 'lib/jszip.min.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js']), order.join(','));
     check('[정제2] theme-boot.js 외 전부 defer', tags.filter(t => t.src !== 'theme-boot.js').every(t => /\bdefer\b/.test(t.attrs)) && !/\bdefer\b/.test(tags[0].attrs));
     const head = html.slice(0, html.indexOf('</head>'));
     check('[정제2] theme-boot.js는 <head>, style.css 뒤', head.indexOf('<script src="theme-boot.js">') > head.indexOf('href="style.css"') && head.includes('<script src="theme-boot.js">'));
@@ -1508,7 +1509,7 @@ async function main(){
   {
     const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const html = read('index.html'), css = read('style.css'), core = read('core.js'), ui = read('ui-state.js'), parser = read('parser.js');
-    const jsFiles = ['parser.js', 'epub-gen.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const jsFiles = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const allJs = jsFiles.map(read).join('\n');
     // 23-1. 정적 지표 — tests/measure-design.js와 같은 계산 (기준선 dfd847b: 색 22회·반경 4종·그림자 33종·무한 11·화면 이모지 218·cssText 73)
     let m = null;
@@ -2055,7 +2056,7 @@ async function main(){
     check('[간격기본] 전체 초기화도 마지막 선택', /_bStore\.set\(\{batchSplit:\{enabled:_batchSplitPref\(\),template:'\{N\}화'\}\}\)/.test(cv) && !/batchSplit:\{enabled:false/.test(cv + co));
     // 32-4. 최종 검토 수정
     const ps0 = () => read('parser.js');
-    const appJs = ['parser.js', 'epub-gen.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
+    const appJs = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
     const lb = appJs.filter(f => /\(\?<[=!]/.test(read(f)));
     check('[맞춤법] Safari 15 — 앱 JS에 정규식 lookbehind 없음 (16.4 미만은 parser.js 전체 구문 오류)', lb.length === 0, lb.join(','));
     const fp2 = ['지역활동에 참여했다.', '무역활동이 활발했다.', '지역활성화 정책.', '죽이지는 않되, 고통은 주어라.', '먹지도 않되 마시지도 않는다.', '하진 않되 지켜보거라.', '라울께 보고했다.', '가을께 돌아오겠다.', '마을께 다다랐다.', '열 살께 일이다.'];
@@ -2085,6 +2086,106 @@ async function main(){
     check('[간격기본] 프롤로그 + 1~30화 + 외전 3화(파일명 1-30) → 감지 목차 34개 그대로', PICK(gS, exV) === 'pattern' && exCh.length === 34 && exCh[0][0] === '프롤로그' && exCh[33][0] === '외전 3화', exV.state + ' ' + exCh.length);
     check('[간격기본] 일괄 변환 루프가 pickBatchChapterMode로 결정 (전역 정규식도 감지에 사용)',
       /const an=analyzeBatchText\(rawN, f\.name, B\.patterns\[i\]\|\|globalPat, _batchDetectOpts\(\)\);/.test(cv) && /if\(pickBatchChapterMode\(split, an\.verdict\)==='pattern'\)\{ split=null; autoPat=an\.verdict\.autoPat\|\|''; usedDetect=true; \}/.test(cv));
+  }
+  // ── 33. EPUB 검수 (epub-audit.js) — 목차·챕터·깨진 글자·구조 · 맞춤법 고친 EPUB ──
+  try {
+    app.JSZip = JSZip;
+    loadScript(app, 'epub-audit.js');
+    const A = n => G(n);
+    const headOf = buf => new Uint8Array(buf.slice(0, 128));
+    // 테스트용 EPUB 만들기 — docs: [{name, body, title}] · nav/ncx: [[제목, href(OPF 기준)]] · images: 파일명
+    const makeEpub = ({ version = 3, docs, nav = null, ncx = null, images = [], navPath = 'nav.xhtml' }) => {
+      const z = new JSZip();
+      z.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+      z.file('META-INF/container.xml', '<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
+      const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+      const man = [], spine = [];
+      docs.forEach((d, i) => {
+        z.file('OEBPS/Text/' + d.name, '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml"><head><title>' + esc(d.title || d.name) + '</title></head><body>' + d.body + '</body></html>');
+        man.push('<item id="d' + i + '" href="Text/' + esc(encodeURI(d.name)) + '" media-type="application/xhtml+xml"/>');
+        spine.push('<itemref idref="d' + i + '"/>');
+      });
+      images.forEach((f, i) => { z.file('OEBPS/Images/' + f, new Uint8Array([0xff, 0xd8, 0xff, 0xd9])); man.push('<item id="im' + i + '" href="Images/' + f + '" media-type="image/jpeg"/>'); });
+      if (nav) {
+        const rel = navPath.includes('/') ? '../' : '';
+        z.file('OEBPS/' + navPath, '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>목차</title></head><body><nav epub:type="toc"><ol>' +
+          nav.map(([t, h]) => '<li><a href="' + esc(rel + h) + '">' + esc(t) + '</a></li>').join('') + '</ol></nav></body></html>');
+        man.push('<item id="nav" href="' + navPath + '" media-type="application/xhtml+xml" properties="nav"/>');
+      }
+      if (ncx) {
+        z.file('OEBPS/toc.ncx', '<?xml version="1.0" encoding="UTF-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="x"/></head><docTitle><text>t</text></docTitle><navMap>' +
+          ncx.map(([t, h], i) => '<navPoint id="n' + i + '" playOrder="' + (i + 1) + '"><navLabel><text>' + esc(t) + '</text></navLabel><content src="' + esc(h) + '"/></navPoint>').join('') + '</navMap></ncx>');
+        man.push('<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>');
+      }
+      z.file('OEBPS/content.opf', '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="' + (version === 3 ? '3.0' : '2.0') + '" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:uuid:1</dc:identifier><dc:title>테스트</dc:title><dc:language>ko</dc:language>' +
+        (version === 3 ? '<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>' : '') + '</metadata><manifest>' + man.join('') + '</manifest><spine' + (ncx ? ' toc="ncx"' : '') + '>' + spine.join('') + '</spine></package>');
+      return z;
+    };
+    const P = s => '<p>' + s + '</p>';
+    const long = k => P(k + ' 본문이다. 그는 천천히 길을 걸어가며 지난 일을 떠올렸다. 바람이 불었다. 하늘은 맑았다. 오늘도 하루가 시작되었다.');
+    const ch = (n, extra = '') => ({ name: 'c' + n + '.xhtml', body: '<h1>' + n + '화</h1>' + long(n + '화') + extra });
+    const audit = async (o, opts = {}) => {
+      const z = makeEpub(o); const buf = await z.generateAsync({ type: 'nodebuffer' });
+      return A('auditEpubZip')(await JSZip.loadAsync(buf), headOf(buf), opts);
+    };
+    const r1 = (await audit({ docs: [{ name: 'cover.xhtml', body: '<img src="../Images/c.jpg" alt=""/>' }, ch(1), ch(2), ch(3)], images: ['c.jpg'], nav: [['1화', 'Text/c1.xhtml'], ['3화', 'Text/c3.xhtml']] })).result;
+    check('[검수] 목차에 없는 챕터 · 이미지만 있는 문서는 제외', eq(r1.toc.notInToc, [2]), JSON.stringify(r1.toc.notInToc));
+    const rOrder = (await audit({ docs: [ch(1), ch(2), ch(3)], nav: [['1화', 'Text/c1.xhtml'], ['3화', 'Text/c3.xhtml'], ['2화', 'Text/c2.xhtml']] })).result;
+    check('[검수] 순서 다름 — 3화 다음 2화', eq(rOrder.toc.order, [2]), JSON.stringify(rOrder.toc.order));
+    const rMis = (await audit({ docs: [ch(14), ch(16)], nav: [['14화', 'Text/c14.xhtml'], ['15화', 'Text/c16.xhtml']] })).result;
+    check('[검수] 제목 불일치 — 목차 15화 / 본문 16화', rMis.toc.mismatch.length === 1 && rMis.toc.mismatch[0].tocTitle === '15화' && rMis.toc.mismatch[0].heading === '16화', JSON.stringify(rMis.toc.mismatch));
+    const rNoNum = (await audit({ docs: [{ name: 'a.xhtml', body: '<h1>첫 이야기</h1>' + long('a') }], nav: [['시작', 'Text/a.xhtml']] })).result;
+    check('[검수] 번호 없는 제목은 불일치로 세지 않음', rNoNum.toc.mismatch.length === 0);
+    const rNum = (await audit({ docs: [ch(1), ch(2), ch(5), ch(6), { name: 'c6b.xhtml', body: '<h1>6화</h1>' + long('6화 다시') }], nav: [['1화', 'Text/c1.xhtml'], ['2화', 'Text/c2.xhtml'], ['5화', 'Text/c5.xhtml'], ['6화', 'Text/c6.xhtml'], ['6화', 'Text/c6b.xhtml']] })).result;
+    check('[검수] 빠진 화수·중복 번호', eq(rNum.toc.missing, [{ from: 3, to: 4 }]) && eq(rNum.toc.dups, [{ num: 6, count: 2 }]), JSON.stringify([rNum.toc.missing, rNum.toc.dups]));
+    const rDiff = (await audit({ docs: [ch(1), ch(2), ch(3)], nav: [['1화', 'Text/c1.xhtml'], ['2화', 'Text/c2.xhtml'], ['3화', 'Text/c3.xhtml']], ncx: [['1화', 'Text/c1.xhtml'], ['2화', 'Text/c2.xhtml']] })).result;
+    check('[검수] nav·NCX 항목 수 다름', eq(rDiff.toc.navNcxDiff, { nav: 3, ncx: 2 }) && rDiff.toc.notInToc.length === 0, JSON.stringify(rDiff.toc.navNcxDiff));
+    const rLen = (await audit({ docs: [ch(1), { name: 'c2.xhtml', body: '<h1>2화</h1>' }, { name: 'c3.xhtml', body: '<h1>3화</h1>' + P('짧은 본문이다.') }, ch(4)], nav: [1, 2, 3, 4].map(n => [n + '화', 'Text/c' + n + '.xhtml']) }, { threshold: 50 })).result;
+    check('[검수] 빈·짧은 챕터 (설정 기준 · 제목 글자는 세지 않음)', eq(rLen.chapters.empty, [1]) && eq(rLen.chapters.short, [2]), JSON.stringify(rLen.chapters));
+    const same = P('같은 내용이 반복된다. '.repeat(25));
+    const rSame = (await audit({ docs: [{ name: 'a.xhtml', body: '<h1>1화</h1>' + same }, ch(2), { name: 'b.xhtml', body: '<h1>3화</h1>' + same }, { name: 'x.xhtml', body: '<h1>4화</h1>' + P('짧다') }, { name: 'y.xhtml', body: '<h1>5화</h1>' + P('짧다') }], nav: [['1화', 'Text/a.xhtml'], ['2화', 'Text/c2.xhtml'], ['3화', 'Text/b.xhtml'], ['4화', 'Text/x.xhtml'], ['5화', 'Text/y.xhtml']] })).result;
+    check('[검수] 같은 본문 (200자 미만 제외 · 제목 달라도 본문이 같으면)', eq(rSame.chapters.same, [[0, 2]]), JSON.stringify(rSame.chapters.same));
+    const fb = A('findBrokenChars');
+    check('[검수] 깨진 글자 — U+FFFD·UTF-8 오독 · 정상 라틴 문자는 아님', fb('가나\uFFFD다').count === 1 && fb('ì•ˆë…•').count > 0 && fb('café résumé naïve').count === 0, JSON.stringify([fb('ì•ˆë…•'), fb('café résumé naïve')]));
+    const rBr = (await audit({ docs: [ch(1, P('깨진 \uFFFD\uFFFD 글자')), ch(2)], nav: [['1화', 'Text/c1.xhtml'], ['2화', 'Text/c2.xhtml']] })).result;
+    check('[검수] 깨진 글자 챕터별 집계', rBr.broken.length === 1 && rBr.broken[0].doc === 0 && rBr.broken[0].count === 2, JSON.stringify(rBr.broken));
+    const rPath = (await audit({ docs: [{ name: 'ch 1.xhtml', body: '<h1>1화</h1>' + long('1') }, ch(2)], navPath: 'Nav/nav.xhtml', nav: [['1화', 'Text/ch%201.xhtml#p1'], ['2화', 'Text/c2.xhtml']] })).result;
+    check('[검수] 목차 경로 정규화 — #조각·../·%20', eq(rPath.toc.notInToc, []) && rPath.toc.order.length === 0, JSON.stringify(rPath.toc));
+    const s2 = await audit({ version: 2, docs: [ch(1), ch(2)], ncx: [['1화', 'Text/c1.xhtml'], ['2화', 'Text/c2.xhtml']] });
+    check('[검수] EPUB2는 EPUB3 전용 항목 해당 없음 (오류 0 · 해당 없음 표시)', s2.model.version === 2 && s2.model.toc.source === 'ncx' && s2.structure.checks.filter(c => !c.ok && !c.na).length === 0 && s2.structure.checks.some(c => c.na), JSON.stringify(s2.structure.checks.filter(c => !c.ok || c.na).map(c => [c.id, c.issues])));
+    const spDocs = [{ name: 'c1.xhtml', body: '<h1>1화 됬다</h1>' + P('그렇게 됬다.') + P('"이제 됬어."') + long('1') }];
+    const rSp = (await audit({ docs: spDocs, nav: [['1화 됬다', 'Text/c1.xhtml']] })).result;
+    check('[검수] 맞춤법 집계 · 챕터 제목 제외 · 예시 문장', rSp.spell.count === 2 && rSp.spell.words['됬→됐'] === 2 && rSp.spell.samples['됬→됐'].length === 2 && rSp.spell.samples['됬→됐'][0].doc === 0, JSON.stringify(rSp.spell));
+    const fx = A('fixSpellingXhtml')('<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>됬</title></head><body><h1>됬</h1><p>그렇게 됬다 &amp; <em>할께</em>.</p><p>"내가 할께요</p><p>할께요." 그가 말했다.</p><p></p><p>내가 할께.</p></body></html>', new Set());
+    const wfOk = G('_xmlWellFormedLite')(fx.html) == null;
+    check('[검수] 맞춤법 고친 XHTML은 XML 형식 유지 · 엔티티 보존 · 제목·head 제외', fx.html.includes('<title>됬</title>') && fx.html.includes('<h1>됬</h1>') && fx.html.includes('<p>그렇게 됐다 &amp; <em>할게</em>.</p>') && wfOk, fx.html);
+    check('[검수] 문단을 넘는 대사 보호 · 빈 문단에서 초기화', fx.html.includes('<p>"내가 할께요</p><p>할께요." 그가 말했다.</p>') && fx.html.includes('<p>내가 할게.</p>') && fx.hits.length === 3, JSON.stringify(fx.hits));
+    const spBuf = await makeEpub({ docs: spDocs, nav: [['1화 됬다', 'Text/c1.xhtml']] }).generateAsync({ type: 'nodebuffer' });
+    const zSp = await JSZip.loadAsync(spBuf);
+    const vz = G('validateEpubZip');
+    const baseV = await vz(zSp, headOf(spBuf));
+    const fe = await A('fixEpubSpelling')(zSp, { skip: [] });
+    const feBuf = await fe.zip.generateAsync({ type: 'nodebuffer' });
+    const feV = await vz(await JSZip.loadAsync(feBuf), headOf(feBuf));
+    const feTxt = await (await JSZip.loadAsync(feBuf)).file('OEBPS/Text/c1.xhtml').async('string');
+    check('[검수] 고친 EPUB — 2곳 · 구조 검사 원본 이상 · mimetype 첫 항목 · 원본 불변', fe.count === 2 && fe.words['됬→됐'] === 2 && feV.passed >= baseV.passed && feBuf.slice(30, 38).toString() === 'mimetype' && feTxt.includes('<h1>1화 됬다</h1>') && feTxt.includes('그렇게 됐다.') && (await zSp.file('OEBPS/Text/c1.xhtml').async('string')).includes('그렇게 됬다.'), JSON.stringify([fe.count, feV.passed, baseV.passed]));
+    check('[검수] 예외 표기 따름', (await A('fixEpubSpelling')(zSp, { skip: ['됬'] })).count === 0);
+    const sum = A('epubAuditSummary');
+    check('[검수] 요약 문구', sum({ spell: { count: 0 }, issues: 0 }) === '이상 없음' && sum({ spell: { count: 14 }, issues: 5 }) === '맞춤법 14곳 · 확인할 항목 5건' && sum({ spell: { count: 3 }, issues: 0 }) === '맞춤법 3곳 · 확인할 항목 없음' && sum({ spell: { count: 0 }, issues: 2 }) === '확인할 항목 2건');
+    const bigDocs = Array.from({ length: 1000 }, (_, i) => ({ name: 'c' + i + '.xhtml', body: '<h1>' + (i + 1) + '화</h1>' + Array.from({ length: 30 }, (_, k) => P('그는 천천히 걸어갔다. "이제 됬어." ' + k)).join('') }));
+    const bigBuf = await makeEpub({ docs: bigDocs, nav: bigDocs.map((d, i) => [(i + 1) + '화', 'Text/' + d.name]) }).generateAsync({ type: 'nodebuffer' });
+    const bigZ = await JSZip.loadAsync(bigBuf);
+    const t0 = Date.now(); const big = await A('auditEpubZip')(bigZ, headOf(bigBuf), {}); const ms = Date.now() - t0;
+    console.log('  [측정] 1,000챕터 EPUB 검수 ' + ms + 'ms');
+    check('[검수] 1,000챕터 검수 3초 이내 · 맞춤법 30,000곳', ms < 3000 && big.result.spell.count === 30000, ms + 'ms / ' + big.result.spell.count);
+    const t1 = Date.now(); const bigFix = await A('fixEpubSpelling')(bigZ, { skip: [] }); console.log('  [측정] 1,000챕터 맞춤법 고치기 ' + (Date.now() - t1) + 'ms');
+    check('[검수] 1,000챕터 맞춤법 고치기 30,000곳', bigFix.count === 30000);
+    // 앱이 실제로 만든 EPUB은 검수 '이상 없음'(맞춤법 제외)
+    const real = fs.readFileSync(path.join(OUT_DIR, '01_je_n_hwa.epub'));
+    const ra = await A('auditEpubZip')(await JSZip.loadAsync(real), headOf(real), {});
+    check('[검수] 앱이 만든 EPUB은 목차·구조 확인할 항목 없음', ra.result.toc.notInToc.length === 0 && ra.result.toc.order.length === 0 && ra.result.toc.mismatch.length === 0 && ra.structure.passed === ra.structure.total, JSON.stringify([ra.result.toc, ra.structure.passed, ra.structure.total]));
+  } catch (e) {
+    check('[검수] EPUB 검수 모듈 로드·실행', false, String(e && e.stack || e).slice(0, 300));
   }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');
