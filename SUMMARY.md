@@ -946,6 +946,28 @@
 - 사용성 시험(접힌 기능을 찾을 수 있는지)은 하지 않음 — 감지 실패 시 자동 펼침만 테스트로 보장
 
 
+### Phase 42 — EPUB 검수 (편집 탭 · 일괄 변환)
+
+> 설계 `docs/superpowers/specs/2026-12-22-epub-audit-design.md` · 계획 `docs/superpowers/plans/2026-12-22-epub-audit.md`
+
+- 새 파일 `epub-audit.js` — DOM 비의존 엔진(`readEpubModel` → `auditEpubModel` · `auditEpubZip`) · `fixSpellingXhtml` / `fixEpubSpelling` · 카드 그룹·문구(`epubAuditGroups` · `epubAuditDetail`) · `renderEpubAuditCard`(편집 탭·일괄 공용, DOM API만)
+- 재사용: 맞춤법 `fixSpellingLine`·`_resolveSpellSkip`(parser.js) · 빠진 화수·중복 `buildTocReview`(parser.js) · 구조 `validateEpubZip`·`_epubResolve`(epub-gen.js)
+- 맞춤법 고치기 — `<body>` 안 태그 사이 글자 조각만 엔진에 넣고 바뀐 조각만 다시 이스케이프 · 대사 따옴표 상태는 문단을 넘어 이어지고 빈 문단에서 초기화 · 검수 숫자와 고친 숫자는 같은 경로로 셈
+- 목차 — EPUB3 nav 우선, 없으면 NCX · 화 번호는 `16화`·`Chapter 3`처럼 표지가 있는 숫자만(`1권 16화` → 16, 숫자가 여럿인데 표지가 없으면 판단 안 함)
+- EPUB2 — 구조 검사의 EPUB3 전용 문구(package 3.0·nav·dcterms:modified)를 '해당 없음'으로
+- 편집 탭 `#epubAuditSec` — 파일을 넣으면 기다리지 않고 검수(`_epubAuditSeq`로 이전 파일 결과 버림) · 고친 EPUB은 Object URL 해제
+- 일괄 변환 — `B.epubFiles`·`B.epubAudit`·`B.failedEpubIdx` (TXT 목록의 파일 번호 기준 상태와 분리) · `batchBottomStatus(s, epubCount)` · `batchEpubResultName`
+- 브라우저 확인(Chrome, 데모 EPUB 5챕터 + 앱이 만든 EPUB + TXT 1개)에서 찾은 버그: 일괄 변환 TXT 반복이 TXT+EPUB 개수만큼 돌아 EPUB만 넣으면 멈춤 → 수정·테스트 추가
+
+| 측정 (Node 22, `npm test`) | Phase 42 |
+|---|---|
+| 1,000챕터 EPUB 검수 (맞춤법 3만 곳 집계 포함) | 236ms |
+| 1,000챕터 맞춤법 고치기 (3만 곳) | 173ms |
+| 앱이 만든 EPUB(`01_je_n_hwa`) 목차·구조 확인할 항목 | 0 (픽스처 원문의 24화 중복·짧은 서문은 그대로 보고) |
+| 회귀 테스트 | 652 → **693** |
+
+---
+
 ### Phase 41 — 맞춤법 자동 수정 · 일괄 간격 분할 기본 켜짐
 
 > 설계 `docs/superpowers/specs/2026-12-22-spellfix-batch-interval-default-design.md` · 계획 `docs/superpowers/plans/2026-12-22-spellfix-batch-interval-default.md`
@@ -1144,6 +1166,7 @@
 | `cover-search.js` | 924 | 표지 검색 모달, 플랫폼별 어댑터(Naver, Kakao, Ridi, Novelpia), .file 확장자 필터 우회 가드, 크롭 처리 | 없음 |
 | `ui-state.js` | 1,317 | UI 상호작용, 모달 제어, 가시성 레이아웃, 이벤트 버스 핸들러 | **✅ 업데이트** — display 표준 토글 전환, scrollTo 가드, _setupHeaderCompact, MutationObserver 모달 침강, 탭 인디케이터 JS-CSS 브릿지 |
 | `epub-gen.js` | 564 | 이펍 빌드, JSZip 브릿징, 워커 격리 쓰레딩 | 없음 |
+| `epub-audit.js` | 518 | EPUB 검수 엔진·맞춤법 고친 EPUB·검수 카드 (Phase 42) | 신규 |
 | `worker.js` | 129 | 5MB+ 파일 인코딩 감지·디코딩 전담 (챕터 파싱은 parser.js 단일 소유) | Phase 6: 미사용 파싱 경로 제거 |
 | `sw.js` | 218 | PWA 지원 오프라인 캐싱 매니저 | 없음 |
 
