@@ -397,6 +397,11 @@
       <div class="dz-sub">TXT는 파일마다 epub 생성 · 파일명에서 제목/작가 자동 인식 · 표지 이미지를 함께 넣어도 이름으로 자동 매핑 · EPUB은 검수 후 맞춤법을 고친 EPUB으로</div>
     </div>
     <input type="file" id="batchTxtIn" accept=".txt,.epub,.jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.avif" multiple hidden>
+    <!-- ★ Phase 45: 폴더를 고르면 EPUB을 원본 자리에 바로 저장 (지원 브라우저에서만 표시) -->
+    <div class="flex-row-sb u-mt-8" id="batchFolderRow" hidden>
+      <span class="txt-meta-sm u-minw-0">EPUB이 많으면 폴더째 — 고친 파일을 원본 자리에 저장하고, 원본은 _backup 폴더에 남겨요</span>
+      <button type="button" class="btn btn-ghost btn-sm u-shrink-0" data-action="openEpubFolder">EPUB 폴더 열기</button>
+    </div>
     <div class="reset-bar" id="batchResetBar" hidden>
       <button class="btn-reset" data-action="resetBatchTxt">✕ TXT 파일 초기화</button>
       <button class="btn-reset" data-action="resetBatchCover">✕ 표지 이미지 초기화</button>
@@ -431,7 +436,7 @@
     </div>
     <!-- ★ Phase 43: 일괄 변환 TXT 맞춤법 — 기본 켜짐 · 설정 탭 토글과 별개 · '고치지 않을 표기'는 설정 탭 값을 함께 씀 -->
     <div class="toggle-row u-py-6">
-      <div><label for="batchSpellFix">맞춤법 자동 수정</label><small>됬→됐 · 몇일→며칠처럼 확실한 표기 실수만 고쳐요 · 챕터 제목과 대사 속 말투(할께요 등)는 그대로</small></div>
+      <div><label for="batchSpellFix">맞춤법 자동 수정</label><small>한글 맞춤법·표준어 규정에 어긋난 확실한 표기만 고쳐요(됬→됐 · 몇일→며칠) · 챕터 제목과 대사 속 말투(할께요 등)는 그대로</small></div>
       <label class="sw"><input type="checkbox" id="batchSpellFix" checked data-input-action="saveBatchSpell"><span class="sw-slider" aria-hidden="true"></span></label>
     </div>
     <!-- ★ 설정 탭과 공유되는 현재 스타일 요약 (updateSettingsSummary가 settingsSummary와 함께 갱신) -->
@@ -494,6 +499,15 @@
       <button class="btn-reset" data-action="resetEditEpub">✕ EPUB 파일 초기화</button>
       <button class="btn-reset danger" data-action="resetEditAll">전체 초기화</button>
     </div>
+    <!-- ★ Phase 45: 저장 창으로 덮어쓰기 전 원본 보관 (이 브라우저에 최근 5개) -->
+    <details class="settings-details u-mt-8" id="epubBackupBox" hidden>
+      <summary class="settings-summary"><span id="epubBackupHead">덮어쓰기 전 원본</span></summary>
+      <div class="settings-details-body">
+        <div class="txt-meta-sm u-mb-8">이 브라우저에 최근 5개까지 보관해요. 잘못 고쳤으면 원본을 다시 저장하세요.</div>
+        <div id="epubBackupList"></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="clearEpubBackups">보관한 원본 지우기</button>
+      </div>
+    </details>
     <!-- 이미지 추출 버튼 (EPUB 로드 후 표시) -->
     <div id="extractImgBar" hidden>
       <div class="u-row-wrap-10">
@@ -922,7 +936,7 @@
     </div>
     <!-- ★ 맞춤법 자동 수정 — 내장 사전 (parser.js SPELL_RULES) · 대사 속 말투는 그대로 -->
     <div class="toggle-row">
-      <div><label for="optSpellFix">맞춤법 자동 수정</label><small>됬→됐 · 몇일→며칠처럼 확실한 표기 실수만 고쳐요 · 대사 속 말투(할께요 등)는 그대로</small></div>
+      <div><label for="optSpellFix">맞춤법 자동 수정</label><small>한글 맞춤법·표준어 규정에 어긋난 확실한 표기만 고쳐요(됬→됐 · 몇일→며칠) · 대사 속 말투(할께요 등)는 그대로</small></div>
       <label class="sw"><input type="checkbox" id="optSpellFix" data-input-action="saveCleanupSpell"><span class="sw-slider" aria-hidden="true"></span></label>
     </div>
     <div id="optSpellPanel" class="opt-subpanel" hidden>
@@ -1493,6 +1507,8 @@
   <script src="epub-gen.js" defer></script>
   <!-- ★ EPUB 검수 엔진 (parser.js·epub-gen.js 다음 — 편집 탭·일괄 변환이 호출) -->
   <script src="epub-audit.js" defer></script>
+  <!-- 저장 레이어: 원본 덮어쓰기·백업·저장 전 검사 -->
+  <script src="epub-folder.js" defer></script>
   <!-- ⑥ 아키텍처 레이어: Toast/EventBus/StateManager/SettingsDB/EventDelegate/상태 프록시 -->
   <script src="core.js" defer></script>
   <!-- ⑦ 설정/프리셋/폰트/히스토리/알림/텍스트표지 -->

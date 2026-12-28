@@ -30,6 +30,7 @@
  *  23. Phase 32 (UI 정제 3단계 — 디자인 축소): CSS 리터럴 0 · 무한 애니메이션 1 · 화면 이모지 0 → SVG 아이콘 · JS 인라인 스타일 → 클래스·hidden
  *  24. Phase 33 (UI 정제 4단계 — 정보 구조): 기본 경로만 펼침(분할 규칙·목차 편집·삽화 접기) · 데스크톱 2단 · 레이아웃 이동 방지
  *  25. Phase 34 (신뢰 기능): EPUB 구조 검사(생성 EPUB 통과 · 일부러 망가뜨린 11종 검출) · 실제 XHTML·CSS 미리보기 · 본문 정리 전후 비교
+ *  36. 맞춤법 규칙 확장(어문 규범 근거 · 오탐 · 확인할 표현) · 목차 구조 보존 · 폴더 덮어쓰기(백업·검사·복원)
  *  34. 일괄 변환 맞춤법 토글(기본 켜짐·선택 기억) · 간격 분할이 켜져 있어도 목차 자동 분석
  *  33. EPUB 검수: 목차에 없는 챕터·순서·제목 불일치·화수·nav/NCX·빈/짧은·같은 본문·깨진 글자·EPUB2 구조 · 맞춤법 고친 EPUB
  *  31. Phase 40 (간격 분할 v2): 글자 수 기준 · 전체 최적화 · 파일 안 제목 찾기(번호 흐름·반복 구분선·머리줄·드문 빈 줄) — 정답을 아는 합성 원고로 정확도 하한
@@ -856,7 +857,7 @@ async function main(){
   // ── 10. Phase 15 — 성능·보안 ──
   {
     const read = readRoot;
-    const APP_JS = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const APP_JS = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const srcs = Object.fromEntries(APP_JS.map(f => [f, read(f)]));
     const html = read('index.html'), eg = srcs['epub-gen.js'], conv = srcs['convert.js'], ui = srcs['ui-state.js'], st = srcs['settings.js'];
 
@@ -965,7 +966,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), ui = read('ui-state.js'), conv = read('convert.js'), core = read('core.js'), css = read('style.css');
-    const allJs = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'].map(read).join('\n');
+    const allJs = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'].map(read).join('\n');
     // 12-1. 변환 진행 상태 — S.converting 단일 소스
     check('[상태] S 초기 상태에 converting:false', /converting:false,/.test(core));
     check('[상태] 모듈 변수 _convertRunning 제거 → S.converting 사용', !/_convertRunning/.test(allJs) && /if\(S\.converting\)\{Toast\.info/.test(conv) && (conv.match(/S\.converting=false;/g) || []).length >= 2);
@@ -1010,7 +1011,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), core = read('core.js'), css = read('style.css');
-    const jsFiles = ['parser.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const jsFiles = ['parser.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const allJs = jsFiles.map(read).join('\n');
     // 13-1. 헬퍼 동작 — hidden 토글 + 남은 인라인 display 정리 + 요소 없음 안전
     const H = sandbox('core.js', ['setShown']);
@@ -1070,7 +1071,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), css = read('style.css'), hdr = read('_headers');
-    const pageJs = ['parser.js', 'epub-audit.js', 'convert.js', 'edit.js', 'ui-state.js', 'settings.js', 'cover-search.js', 'core.js', 'main.js'];
+    const pageJs = ['parser.js', 'epub-audit.js', 'epub-folder.js', 'convert.js', 'edit.js', 'ui-state.js', 'settings.js', 'cover-search.js', 'core.js', 'main.js'];
     const src = Object.fromEntries(pageJs.map(f => [f, read(f)]));
     const allJs = Object.values(src).join('\n');
     // 15-1. 화면에 들어가는 마크업에 style 속성 없음 (EPUB 파일 내용의 <style>은 페이지가 아니라 ZIP에 기록 — 대상 아님)
@@ -1464,7 +1465,7 @@ async function main(){
     // 22-1. 스크립트: theme-boot.js만 동기(head), 나머지는 defer + 원래 실행 순서 유지
     const tags = [...html.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)].map(m => ({ src: m[1], attrs: m[2] }));
     const order = tags.map(t => t.src);
-    check('[정제2] 스크립트 순서 유지', JSON.stringify(order) === JSON.stringify(['theme-boot.js', 'lib/jszip.min.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js']), order.join(','));
+    check('[정제2] 스크립트 순서 유지', JSON.stringify(order) === JSON.stringify(['theme-boot.js', 'lib/jszip.min.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js']), order.join(','));
     check('[정제2] theme-boot.js 외 전부 defer', tags.filter(t => t.src !== 'theme-boot.js').every(t => /\bdefer\b/.test(t.attrs)) && !/\bdefer\b/.test(tags[0].attrs));
     const head = html.slice(0, html.indexOf('</head>'));
     check('[정제2] theme-boot.js는 <head>, style.css 뒤', head.indexOf('<script src="theme-boot.js">') > head.indexOf('href="style.css"') && head.includes('<script src="theme-boot.js">'));
@@ -1510,7 +1511,7 @@ async function main(){
   {
     const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const html = read('index.html'), css = read('style.css'), core = read('core.js'), ui = read('ui-state.js'), parser = read('parser.js');
-    const jsFiles = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const jsFiles = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const allJs = jsFiles.map(read).join('\n');
     // 23-1. 정적 지표 — tests/measure-design.js와 같은 계산 (기준선 dfd847b: 색 22회·반경 4종·그림자 33종·무한 11·화면 이모지 218·cssText 73)
     let m = null;
@@ -2057,7 +2058,7 @@ async function main(){
     check('[간격기본] 전체 초기화도 마지막 선택', /_bStore\.set\(\{batchSplit:\{enabled:_batchSplitPref\(\),template:'\{N\}화'\}\}\)/.test(cv) && !/batchSplit:\{enabled:false/.test(cv + co));
     // 32-4. 최종 검토 수정
     const ps0 = () => read('parser.js');
-    const appJs = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
+    const appJs = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
     const lb = appJs.filter(f => /\(\?<[=!]/.test(read(f)));
     check('[맞춤법] Safari 15 — 앱 JS에 정규식 lookbehind 없음 (16.4 미만은 parser.js 전체 구문 오류)', lb.length === 0, lb.join(','));
     const fp2 = ['지역활동에 참여했다.', '무역활동이 활발했다.', '지역활성화 정책.', '죽이지는 않되, 고통은 주어라.', '먹지도 않되 마시지도 않는다.', '하진 않되 지켜보거라.', '라울께 보고했다.', '가을께 돌아오겠다.', '마을께 다다랐다.', '열 살께 일이다.'];
@@ -2300,7 +2301,8 @@ async function main(){
     // 이어서 편집
     const mkE = () => {
       const log = [], E = { epubZip: 'Z0' };
-      const c = sandbox('edit.js', ['_saveEditResult'], { _savedEditBlob: null, E, File: class { constructor(p, n) { this.name = n; } }, escHtml: x => x,
+      const c = sandbox('edit.js', ['_saveEditResult'], { _savedEditBlob: null, E, _editOrigin: { name: '작품.epub', ab: 'AB', kept: false }, _epubHeadOf: new WeakMap(), _streamSaveAvailable: () => true, epubProblemText: x => x.map(v => v.label).join(),
+        checkEpubResult: async b => { if (c.bad) return [{ label: '본문 줄음' }]; return []; }, _backupBeforeSave: async (n, read) => { log.push('backup:' + n + ':' + await read()); return c.noBackup !== true; }, File: class { constructor(p, n) { this.name = n; } }, escHtml: x => x,
         Toast: { confirm: async () => { log.push('confirm'); return c.yes; }, info() {}, success() {} }, saveEpubBlob: async (b, n) => { log.push('save:' + b); return { status: c.cancel ? 'cancel' : 'saved', name: n }; },
         loadEpub: async f => { log.push('load:' + f.name); E.epubZip = 'Z' + log.length; }, _clearAppliedEditInputs: k => log.push('clear:' + k) });
       c.yes = false;
@@ -2308,13 +2310,17 @@ async function main(){
     };
     const e1 = mkE(), rA = { blob: 'A', name: '작품.epub', base: 'Z0', kind: 'toc' }, rB = { blob: 'B', name: '작품.epub', base: 'Z0', kind: 'css' };
     await e1.save(rA);
-    check('[저장] 저장한 EPUB을 다시 불러와 다음 편집의 기준으로 · 적용한 입력은 비움', e1.log.join() === 'save:A,load:작품.epub,clear:toc' && e1.E.epubZip !== 'Z0', e1.log.join());
+    check('[저장] 저장한 EPUB을 다시 불러와 다음 편집의 기준으로 · 적용한 입력은 비움', e1.log.join() === 'backup:작품.epub:AB,save:A,load:작품.epub,clear:toc' && e1.E.epubZip !== 'Z0', e1.log.join());
     await e1.save(rA);
-    check('[저장] 같은 결과를 다시 저장하면 묻지 않고 다시 불러오지도 않음', e1.log.join() === 'save:A,load:작품.epub,clear:toc,save:A', e1.log.join());
+    check('[저장] 같은 결과를 다시 저장하면 묻지 않고 다시 불러오지도 않음', e1.log.join() === 'backup:작품.epub:AB,save:A,load:작품.epub,clear:toc,save:A', e1.log.join());
     const okB = await e1.save(rB);
     check('[저장] 앞서 저장한 편집이 빠진 결과로 덮어쓰기 전에 확인', okB === false && e1.log[e1.log.length - 1] === 'confirm', e1.log.join());
     const e2 = mkE(); e2.c.cancel = true;
-    check('[저장] 저장을 취소하면 편집 중인 EPUB은 그대로', await e2.save(rA) === false && e2.E.epubZip === 'Z0' && e2.log.join() === 'save:A', e2.log.join());
+    check('[저장] 저장을 취소하면 편집 중인 EPUB은 그대로', await e2.save(rA) === false && e2.E.epubZip === 'Z0' && e2.log.join() === 'backup:작품.epub:AB,save:A', e2.log.join());
+    const e3 = mkE(); e3.c.bad = true;
+    check('[저장] 저장 전 검사에서 나빠졌으면 먼저 묻고, 취소하면 백업·저장 없음', await e3.save({ ...rA, checked: false }) === false && e3.log.join() === 'confirm', e3.log.join());
+    const e4 = mkE(); e4.c.noBackup = true;
+    check('[저장] 원본을 보관하지 못하고 계속하지 않으면 저장하지 않음', await e4.save({ ...rA }) === false && !e4.log.some(x => x.startsWith('save')), e4.log.join());
     const RS = vm.runInContext('rebuildSpine', sandbox('edit.js', ['rebuildSpine']));
     const opf = '<package><manifest/><spine toc="toc1" page-progression-direction="ltr"><itemref idref="cov" linear="no"/><itemref idref="a"/><itemref idref="b"></itemref><itemref idref="c"/><itemref idref="nav"/></spine></package>';
     const order = x => [...x.matchAll(/idref="([^"]+)"/g)].map(m => m[1]).join();
@@ -2326,6 +2332,102 @@ async function main(){
     check('[저장] 다른 EPUB을 불러오면 이전 결과·다시 감지한 목차 폐기', /if\(!continued\) clearEditResults\(\);/.test(edS) && /\n  _eTocItems=\[\];/.test(edS));
   } catch (e) {
     check('[저장] 실행', false, String(e && e.stack || e).slice(0, 400));
+  }
+  // ── 36. 맞춤법 규칙 확장 · 목차 구조 보존 · 폴더 덮어쓰기 (Phase 45) ──
+  try {
+    const R = G('SPELL_RULES'), fixS = G('fixSpellingLine'), RV = G('reviewSpellingLine'), none = new Set();
+    const f = t => fixS(t, none).text;
+    check('[맞춤법+] 모든 규칙에 근거(어문 규범 조항·사전) · 이름 중복 없음', R.length >= 280 && R.every(r => /한글 맞춤법 제\d+항|표준어 규정 제\d+항|외래어 표기법|표준국어대사전/.test(r.basis)) && new Set(R.map(r => r.from)).size === R.length, R.length + '');
+    const selfOk = R.filter(r => !/[-ㄱ-ㅎ·]/.test(r.from) && f(r.to) !== r.to).map(r => r.label);
+    check('[맞춤법+] 고친 표기는 다시 고쳐지지 않음 (규칙끼리 되돌리기·연쇄 없음)', selfOk.length === 0, selfOk.join());
+    const gateMiss = R.filter(r => { r.rx.lastIndex = 0; const src = r.from; const m = src.match(r.rx); return m && !r.gate.some(g => src.includes(g)); }).map(r => r.from);
+    check('[맞춤법+] 빠른 거르기가 규칙을 놓치지 않음', gateMiss.length === 0, gateMiss.join());
+    const yes = [['일이 잘 안되서 돌아섰다.', '일이 잘 안돼서 돌아섰다.'], ['말도 안돼는 소리였다.', '말도 안되는 소리였다.'], ['않되서 울었다.', '안 돼서 울었다.'], ['않됬다.', '안 됐다.'], ['기다릴 수 밖에 없었다.', '기다릴 수밖에 없었다.'],
+      ['생각치도 못했다.', '생각지도 못했다.'], ['성공율이 높다.', '성공률이 높다.'], ['뒷통수를 쳤다.', '뒤통수를 쳤다.'], ['윗층으로 올라갔다.', '위층으로 올라갔다.'], ['그는 문을 잠궜다.', '그는 문을 잠갔다.'], ['대가를 치뤘다.', '대가를 치렀다.'],
+      ['적을 쫒아갔다.', '적을 쫓아갔다.'], ['무릅을 꿇었다.', '무릎을 꿇었다.'], ['위험을 무릎쓰고', '위험을 무릅쓰고'], ['실체가 들어났다.', '실체가 드러났다.'], ['그 사람이였다.', '그 사람이었다.'], ['구지 갈 필요는 없다.', '굳이 갈 필요는 없다.'], ['그가 말한데로 했다.', '그가 말한 대로 했다.'],
+      ['환골탈퇴를 이뤘다.', '환골탈태를 이뤘다.'], ['잔을 건냈다.', '잔을 건넸다.'], ['사람들이 수근거렸다.', '사람들이 수군거렸다.'], ['몇 일이 지났다.', '며칠이 지났다.'], ['몇 일을 굶었다.', '며칠을 굶었다.'], ['나이만 쳐먹었다.', '나이만 처먹었다.'], ['할꺼야.', '할 거야.'], ['왠 노인이 서 있었다.', '웬 노인이 서 있었다.']];
+    const bad = yes.filter(([a, b]) => f(a) !== b).map(([a, b]) => a + '→' + f(a));
+    check('[맞춤법+] 웹소설에 흔한 유형 26문장', bad.length === 0, bad.join(' | '));
+    const keep = ['우뢰매를 봤다.', '꼴깍은 침 삼키는 소리다.', '궁에 어의 없이 병이 돌았다.', '남의 등쳐먹는 놈.', '나라를 망쳐먹었다.', '마음을 고쳐먹었다.', '송희안이 웃었다.', '금새가 비싸다.', '홍수 밖에 없었다.', '돼지고기를 먹었다.', '되도 않는 소리.', '목을 베게 하라.', '사건내용을 적었다.', '가는 데로 따라가자.', '길동이였다.', '김현중이였다.', '몇 일꾼이 왔다.', '몇 일이 겹쳤다.', '댓가지가 흔들렸다.', '일이 들어나 보였다.', '불을꺼야 한다.', '손깍지를 끼었다.', '자율과 규율.', '이수근대표가 왔다.', '무릅쓰고 갔다.', '쌀을 받쳐 넣었다.', '줄려고 산 옷이 줄었다.', '어디에요?'];
+    const moved = keep.filter(t => f(t) !== t).map(t => t + '→' + f(t));
+    check('[맞춤법+] 정상 문장 오탐 0 (28문장)', moved.length === 0, moved.join(' | '));
+    check('[맞춤법+] 말투 표기는 대사에서 그대로', f('“할꺼야. 바꼈어. 화이팅!”') === '“할꺼야. 바꼈어. 화이팅!”' && f('모습이 바꼈다.') === '모습이 바뀌었다.');
+    check('[맞춤법+] 확인할 표현은 세기만 하고 고치지 않음 · 예외 표기로 뺄 수 있음', f('먹던지 말던지.') === '먹던지 말던지.' && RV('먹던지 말던지.').map(x => x.key).join() === '-던지' && RV('길을 가르키다').length === 1 && RV('길을 가르키다', new Set(['가르키다'])).length === 0 && RV('평범한 문장이다.').length === 0);
+    check('[맞춤법+] 근거 조회', /제35항/.test(G('spellBasis')('됬→됐')) && G('spellBasis')('없는→규칙') === '');
+
+    // 목차 구조 보존
+    const escHtml = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const cT = sandbox('edit.js', ['_TOC_NAV_RX', '_tocText', '_tocNode', 'parseNavTree', 'parseNcxTree', 'mergeTocTree', '_relHref', 'replaceNavToc', 'replaceNcxToc'].filter(n => n !== '_TOC_NAV_RX' && n !== '_tocText'), {
+      escHtml, _epubResolve: G('_epubResolve'), _TOC_NAV_RX: /<nav\b[^>]*epub:type="[^"]*\btoc\b[^"]*"[^>]*>[\s\S]*?<\/nav>/, _tocText: t => String(t).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim() });
+    const T = n => vm.runInContext(n, cT);
+    const nav = '<html><head><link href="s.css"/></head><body><nav epub:type="toc" id="toc"><h1>차례</h1><ol class="x"><li><a href="c1.xhtml">1권</a><ol><li><a href="c1.xhtml">1화</a></li><li><a href="c2.xhtml#a">2화</a></li></ol></li><li><span>2권</span><ol><li><a href="c3.xhtml">3화</a></li><li><a href="c4.xhtml">4화</a></li></ol></li><li><a href="ex.xhtml">외전</a></li></ol></nav><nav epub:type="landmarks" hidden=""><ol><li><a epub:type="cover" href="cover.xhtml">표지</a></li></ol></nav></body></html>';
+    const tree = T('parseNavTree')(nav, 'OEBPS/Text/nav.xhtml');
+    const show = t => t.map(n => n.label + (n.children.length ? '[' + show(n.children) + ']' : '')).join(',');
+    check('[목차구조] nav 읽기 — 권 묶음·경로·위치', show(tree) === '1권[1화,2화],2권[3화,4화],외전' && tree[0].children[1].path === 'OEBPS/Text/c2.xhtml' && tree[0].children[1].frag === 'a', show(tree));
+    const it = (...a) => a.map(([p, t, e = true]) => ({ path: 'OEBPS/Text/' + p + '.xhtml', title: t, enabled: e }));
+    const M = items => T('mergeTocTree')(tree, items);
+    const m1 = M(it(['c1', '1화 시작'], ['c2', '2화'], ['c3', '3화'], ['c4', '4화', false], ['ex', '외전']));
+    check('[목차구조] 제목을 고치고 하나 빼도 권 묶음 유지', show(m1) === '1권[1화 시작,2화],2권[3화],외전', show(m1));
+    const m2 = M(it(['c1', '1화'], ['c4', '4화'], ['c2', '2화'], ['c3', '3화'], ['ex', '외전']));
+    check('[목차구조] 다른 권 사이로 옮기면 그 권에 들어감 (같은 권이 두 번 나오지 않음)', show(m2) === '1권[1화,4화,2화],2권[3화],외전', show(m2));
+    const nn = T('replaceNavToc')(nav, 'OEBPS/Text/nav.xhtml', m1);
+    check('[목차구조] nav는 목차만 바뀌고 바로가기·제목·스타일은 그대로', nn.includes('<nav epub:type="landmarks" hidden=""><ol><li><a epub:type="cover" href="cover.xhtml">표지</a></li></ol></nav>') && nn.includes('<h1>차례</h1><ol class="x">') && nn.includes('<a href="c2.xhtml#a">2화</a>') && nn.includes('<span>2권</span>') && nn.includes('<a href="c1.xhtml">1권</a>') && !nn.includes('4화') && show(T('parseNavTree')(nn, 'OEBPS/Text/nav.xhtml')) === show(m1), nn);
+    const ncx = '<ncx><head><meta name="dtb:uid" content="urn:1"/><meta name="dtb:depth" content="1"/></head><docTitle><text>책</text></docTitle><navMap><navPoint id="a" playOrder="1"><navLabel><text>옛</text></navLabel><content src="Text/c1.xhtml"/></navPoint></navMap></ncx>';
+    const nx = T('replaceNcxToc')(ncx, 'OEBPS/toc.ncx', m1, '');
+    check('[목차구조] NCX — dtb:uid·책 제목 유지, 깊이·번호 갱신, 링크 없는 묶음은 첫 화로', /content="urn:1"/.test(nx) && /<docTitle><text>책</.test(nx) && /dtb:depth" content="2"/.test(nx) && show(T('parseNcxTree')(nx, 'OEBPS/toc.ncx')) === show(m1) && [...nx.matchAll(/playOrder="(\d+)"/g)].map(m => m[1]).join() === '1,2,3,4,5,6' && /2권<\/text><\/navLabel><content src="Text\/c3\.xhtml"/.test(nx), nx);
+    check('[목차구조] 상대 경로 — 다른 폴더·한글', T('_relHref')('OEBPS/nav.xhtml', 'OEBPS/Text/1화.xhtml', '') === 'Text/' + encodeURI('1화') + '.xhtml' && T('_relHref')('OEBPS/nav/nav.xhtml', 'OEBPS/Text/a.xhtml', 'b') === '../Text/a.xhtml#b');
+    check('[목차구조] 목차를 못 찾으면 null (망가뜨리지 않음)', T('replaceNavToc')('<html/>', 'a', m1) === null && T('replaceNcxToc')('<ncx/>', 'a', m1, '') === null);
+
+    // 저장 전 검사 · 폴더 덮어쓰기
+    loadScript(app, 'epub-folder.js');
+    const Cmp = G('compareEpubStructure'), chk = (id, count, issues = []) => ({ id, label: id, ok: !count, count, issues });
+    check('[저장검사] 원래 있던 문제는 막지 않고 늘어난 것만 문제로', Cmp({ checks: [chk('refs', 2, ['a', 'b']), chk('nav', 1, ['n'])] }, { checks: [chk('refs', 3, ['a', 'b', 'c']), chk('nav', 1, ['n']), chk('opf', 0)] }).map(x => x.label + ':' + x.issue).join() === 'refs:c');
+    const src = fs.readFileSync(path.join(OUT_DIR, '01_je_n_hwa.epub'));
+    const ab = src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength);
+    const mkBlob = b => ({ size: b.length, slice: (x, y) => ({ arrayBuffer: async () => new Uint8Array(b.subarray(x, y)).buffer }), buf: b });
+    const loadJs = JSZip.loadAsync; const load = b => loadJs.call(JSZip, b && b.buf ? b.buf : b);
+    app.JSZip = Object.assign(function () { return new JSZip(); }, { loadAsync: load });
+    const repack = async fn => { const z = await JSZip.loadAsync(src); const o = new JSZip(); o.file('mimetype', 'application/epub+zip', { compression: 'STORE' }); for (const n of Object.keys(z.files)) if (n !== 'mimetype' && !z.files[n].dir) o.file(n, await z.file(n).async('uint8array')); await fn(o); return o.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }); };
+    const good = await repack(async o => { const n = Object.keys(o.files).find(x => /chapter_0001/.test(x)); o.file(n, (await o.file(n).async('string')).replace('</body>', '<p>끝.</p></body>')); });
+    const cut = await repack(async o => { const n = Object.keys(o.files).find(x => /\.opf$/.test(x)); o.file(n, (await o.file(n).async('string')).replace(/<itemref[^>]*>/, '')); });
+    const gone = await repack(async o => { o.remove(Object.keys(o.files).find(x => /chapter_0002/.test(x))); });
+    const srcZip = await JSZip.loadAsync(src), CK = G('checkEpubResult'), head = new Uint8Array(ab.slice(0, 128));
+    const c1 = await CK(mkBlob(good), srcZip, head), c2 = await CK(mkBlob(cut), srcZip, head), c3 = await CK(mkBlob(gone), srcZip, head), c4 = await CK(mkBlob(Buffer.from('zz')), srcZip, head);
+    check('[저장검사] 정상 결과는 통과 · 본문 줄음·파일 빠짐·깨진 ZIP은 잡음', c1.length === 0 && /본문 문서가 줄었음/.test(JSON.stringify(c2)) && c3.length > 0 && /열 수 없음/.test(JSON.stringify(c4)), JSON.stringify([c1, c2, c3, c4]).slice(0, 300));
+
+    // 가짜 파일 시스템 — createWritable은 close에서만 반영 (실제 API와 같음)
+    const mkFs = () => {
+      const log = [], opt = {};
+      const size = d => d.byteLength ?? d.size ?? d.length;
+      const file = (p, data, mt = 1) => { const h = { kind: 'file', name: p.split('/').pop(), data, mt, getFile: async () => ({ name: h.name, size: size(h.data), lastModified: h.mt, data: h.data }),
+        createWritable: async () => { let buf; if (opt.failWrite && opt.failWrite.test(p)) throw new Error('사용 중'); return { write: async d => { if (opt.failMid && opt.failMid.test(p)) throw new Error('디스크 꽉 참'); buf = d; }, close: async () => { h.data = opt.truncate && opt.truncate.test(p) && !opt.done ? (opt.done = true, Buffer.from('x')) : buf; h.mt++; log.push('write:' + p); }, abort: async () => log.push('abort:' + p) }; } }; return h; };
+      const dir = (p, kids = new Map()) => ({ kind: 'directory', name: p, kids, entries: () => (async function* () { yield* kids; })(),
+        getDirectoryHandle: async n => { if (!kids.has(n)) kids.set(n, dir(p + n + '/')); return kids.get(n); }, getFileHandle: async n => { if (!kids.has(n)) kids.set(n, file(p + n, Buffer.alloc(0))); return kids.get(n); } });
+      return { log, opt, file, dir };
+    };
+    const setup = async () => { const F = mkFs(); const root = F.dir(''); const sub = await root.getDirectoryHandle('필펜'); sub.kids.set('작품.epub', F.file('필펜/작품.epub', src)); root.kids.set('a.EPUB', F.file('a.EPUB', src)); root.kids.set('메모.txt', F.file('메모.txt', Buffer.from('1')));
+      const bk = await root.getDirectoryHandle('_backup'); bk.kids.set('옛.epub', F.file('_backup/옛.epub', src));
+      const list = await G('collectFolderEpubs')(root); const e = list.find(x => x.path === '필펜/작품.epub'); const f0 = await e.handle.getFile(); G('_epubEntryOf').set(f0, { ...e, root }); return { F, root, list, e, f0, backup: async st => (await (await root.getDirectoryHandle('_backup')).getDirectoryHandle(st)) }; };
+    const OW = G('overwriteFolderEpub');
+    const s1 = await setup();
+    check('[폴더] 하위 폴더까지 EPUB만 · 백업 폴더 제외', s1.list.map(x => x.path).sort().join() === 'a.EPUB,필펜/작품.epub', s1.list.map(x => x.path).join());
+    const saved = await OW(s1.f0, mkBlob(good), ab, srcZip, 'S');
+    const bkFile = (await (await s1.backup('S')).getDirectoryHandle('필펜')).kids.get('작품.epub');
+    check('[폴더] 백업을 먼저 쓰고 원본 자리에 저장 · 백업은 원본과 같은 바이트 · 새 File로 다시 변환 가능', s1.F.log.join() === 'write:_backup/S/필펜/작품.epub,write:필펜/작품.epub' && Buffer.compare(Buffer.from(bkFile.data), src) === 0 && s1.e.handle.data.buf === good && G('epubFolderEntry')(saved)?.path === '필펜/작품.epub', s1.F.log.join());
+    const fails = async prep => { const s = await setup(); const blob = prep(s) || mkBlob(good); let msg = ''; try { await OW(s.f0, blob, ab, srcZip, 'S'); } catch (x) { msg = x.message; } const d = s.e.handle.data; return { msg, same: Buffer.compare(Buffer.from(d.buf || d), src) === 0, log: s.F.log }; };
+    const x1 = await fails(() => mkBlob(cut)), x2 = await fails(s => { s.F.opt.failWrite = /_backup/; }), x3 = await fails(s => { s.F.opt.failMid = /^필펜/; }), x4 = await fails(s => { s.e.handle.mt = 9; }), x5 = await fails(s => { s.F.opt.truncate = /^필펜/; });
+    check('[폴더] 검사에서 막히면 백업도 저장도 하지 않음', /저장 전 검사/.test(x1.msg) && x1.same && !x1.log.length, x1.msg);
+    check('[폴더] 백업을 못 하면 원본을 건드리지 않음', /백업하지 못해/.test(x2.msg) && x2.same && !x2.log.some(l => l === 'write:필펜/작품.epub'), x2.msg);
+    check('[폴더] 쓰는 도중 실패하면 원본 그대로 (임시 파일 취소)', /꽉 참/.test(x3.msg) && x3.same && x3.log.includes('abort:필펜/작품.epub'), x3.msg + x3.log.join());
+    check('[폴더] 그사이 다른 프로그램이 바꾼 파일은 덮어쓰지 않음', /그사이 바뀌어/.test(x4.msg) && !x4.log.length, x4.msg);
+    check('[폴더] 저장한 크기가 다르면 원본으로 되돌림', /되돌렸어요/.test(x5.msg) && x5.same, x5.msg);
+    const TR = G('trimEpubBackups'), bk = (at, size) => ({ at, blob: { size } });
+    check('[백업] 최근 5개 · 용량 안에서 · 방금 것은 항상 남김', TR([1, 2, 3, 4, 5, 6].map(n => bk(n, 1))).map(x => x.at).join() === '6,5,4,3,2' && TR([bk(1, 60), bk(2, 60), bk(3, 500)], 5, 100).map(x => x.at).join() === '3');
+    const cvF = readRoot('convert.js'), hF = readRoot('index.html'), uF = readRoot('ui-state.js');
+    check('[폴더] 연결 — 시작 전 확인·권한 · 원본 자리 저장 · ZIP 결과도 검사 · 버튼·백업 목록', /await ensureFolderPermission\(inFolder\)/.test(cvF) && /await overwriteFolderEpub\(f, blob, srcBytes, zip, backupStamp\)/.test(cvF) && /const bad=await checkEpubResult\(blob, zip,/.test(cvF) && /id="batchFolderRow" hidden/.test(hF) && /id="epubBackupBox" hidden/.test(hF) && ['openEpubFolder', 'restoreEpubBackup', 'clearEpubBackups'].every(n => uF.includes(n + ':')));
+    app.JSZip = JSZip;
+  } catch (e) {
+    check('[Phase45] 실행', false, String(e && e.stack || e).slice(0, 500));
   }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');

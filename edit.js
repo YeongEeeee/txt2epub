@@ -12,7 +12,7 @@
    _askGeminiForPattern, guessPatternFromExample, getCssVar,
    saveCssSettings, saveExtraSettings, updateCssPreview, updateSettingsSummary,
    renderTocItems, updateTocStat,
-   auditEpubZip, fixEpubSpelling, renderEpubAuditCard, epubAuditOptions, epubSaveName, saveEpubBlob */
+   _epubResolve, checkEpubResult, epubProblemText, _backupBeforeSave, _streamSaveAvailable, auditEpubZip, fixEpubSpelling, renderEpubAuditCard, epubAuditOptions, epubSaveName, saveEpubBlob */
 
 'use strict';
 
@@ -109,6 +109,8 @@ async function _touchOpfModified(zip, opfPath){
 //     → 이름이 같아지면 '목차 수정 저장 → CSS 수정 저장'에서 뒤 저장이 앞의 목차 수정을 지움
 //   결과 {blob, name, base, kind} — base는 그 결과를 만들 때의 E.epubZip
 // ════════════════════════════════════════════════════════
+let _editOrigin=null;      // ★ Phase 45: 처음 불러온 원본 {name, ab, kept} — 덮어쓰기 전에 한 번 보관
+const _epubHeadOf=new WeakMap();   // 편집 기준 zip → 앞 128바이트 (저장 전 구조 검사의 mimetype 비교용)
 let _savedEditBlob=null;   // 지금 편집 중인 EPUB을 만든 결과 (같은 결과를 다시 저장하는 경우 구분)
 function clearEditResults(){
   _savedEditBlob=null;
@@ -144,6 +146,18 @@ async function _saveEditResult(res){
     const ok=await Toast.confirm('이 결과를 만든 뒤에 다른 편집을 저장했어요. 이 결과에는 그 편집이 들어 있지 않아서, 같은 파일에 덮어쓰면 사라져요. 그래도 저장할까요?');
     if(!ok) return false;
   }
+  // ★ Phase 45: 원본보다 나빠진 결과는 저장하기 전에 알림 · 덮어쓰기 전에 원본 보관
+  if(!res.checked){
+    let bad=[];
+    try{ bad=await checkEpubResult(res.blob, res.base, _epubHeadOf.get(res.base)); }
+    catch(e){ bad=[{label:'구조 검사를 끝내지 못함', issue:e?.message||''}]; }
+    if(bad.length&&!await Toast.confirm('저장 전 검사에서 원본보다 나빠진 곳을 찾았어요. '+epubProblemText(bad)+' — 덮어쓰지 않으려면 취소하세요. 그래도 저장할까요?')) return false;
+    res.checked=true;
+  }
+  if(_editOrigin&&!_editOrigin.kept&&_streamSaveAvailable()){
+    if(!await _backupBeforeSave(_editOrigin.name, async ()=>_editOrigin.ab)) return false;
+    _editOrigin={name:_editOrigin.name, ab:null, kept:true};
+  }
   const r=await saveEpubBlob(res.blob, res.name);
   if(r.status==='cancel'){ Toast.info('저장을 취소했어요.',2000); return false; }
   if(!again){
@@ -171,6 +185,8 @@ async function loadEpub(file,{continued=false}={}){
   let opfPath;
   try{
     E.epubZip=await JSZip.loadAsync(ab);
+    _epubHeadOf.set(E.epubZip, new Uint8Array(ab.slice(0,128)));
+    if(!continued) _editOrigin={name:file.name, ab, kept:false};
     opfPath=await _epubOpfPath(E.epubZip);
   }catch(err){
     E.epubZip=null; E.epubFile=null;
@@ -1620,6 +1636,141 @@ function rebuildSpine(opfXml, ids){
   return opfXml.replace(m[0],()=>m[1]+'\n    '+out.join('\n    ')+'\n  </spine>');
 }
 
+// ════════════════════════════════════════════════════════
+// ★ Phase 45: 목차를 다시 쓸 때 원래 구조 보존 — 권·부 묶음 · 표지/본문 시작 바로가기(landmarks) · NCX 머리 정보
+//   이전: nav·NCX 파일 전체를 한 줄짜리 새 목차로 바꿔 묶음과 바로가기, dtb:uid가 사라짐
+//   지금: nav는 목차 <ol>만, NCX는 <navMap> 안만 바꿈
+//   노드 {label, path(ZIP 안 경로), frag, children} · DOM 비의존 순수 함수
+// ════════════════════════════════════════════════════════
+const _TOC_NAV_RX=/<nav\b[^>]*epub:type="[^"]*\btoc\b[^"]*"[^>]*>[\s\S]*?<\/nav>/;
+const _tocText=t=>String(t).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+function _tocNode(base, label, href){
+  return {label, path:href?_epubResolve(base, href):'', frag:href&&href.includes('#')?href.split('#')[1]:'', children:[]};
+}
+function parseNavTree(navText, navPath){
+  const nav=(String(navText||'').match(_TOC_NAV_RX)||[])[0];
+  if(!nav) return [];
+  const root={children:[]}, stack=[root];
+  let grab=null, buf='';
+  for(const m of nav.matchAll(/<(\/?)(li|a|span)\b([^>]*)>|([^<]+)/g)){
+    if(m[4]!==undefined){ if(grab) buf+=m[4]; continue; }
+    const close=m[1]==='/', tag=m[2], cur=stack[stack.length-1];
+    if(tag==='li'){
+      if(close){ if(stack.length>1) stack.pop(); }
+      else{ const n=_tocNode(navPath,'',''); cur.children.push(n); stack.push(n); }
+    }else if(!close){
+      if(!grab&&stack.length>1&&!cur.label){
+        grab=tag; buf='';
+        const href=tag==='a'?m[3].match(/\bhref="([^"]*)"/)?.[1]:'';
+        if(href) Object.assign(cur, _tocNode(navPath,'',_tocText(href)), {children:cur.children});
+      }
+    }else if(grab===tag){ cur.label=_tocText(buf); grab=null; }
+  }
+  return root.children;
+}
+function parseNcxTree(ncxText, ncxPath){
+  const map=(String(ncxText||'').match(/<navMap\b[^>]*>([\s\S]*?)<\/navMap>/)||[])[1];
+  if(!map) return [];
+  const root={children:[]}, stack=[root];
+  for(const m of map.matchAll(/<(\/?)navPoint\b[^>]*>|<text\b[^>]*>([^<]*)<\/text>|<content\b[^>]*\bsrc="([^"]*)"/g)){
+    const cur=stack[stack.length-1];
+    if(m[2]!==undefined){ if(stack.length>1&&!cur.label) cur.label=_tocText(m[2]); }
+    else if(m[3]!==undefined){ if(stack.length>1) Object.assign(cur, _tocNode(ncxPath,cur.label,_tocText(m[3])), {children:cur.children}); }
+    else if(m[1]){ if(stack.length>1) stack.pop(); }
+    else{ const n=_tocNode(ncxPath,'',''); cur.children.push(n); stack.push(n); }
+  }
+  return root.children;
+}
+// 원래 목차 tree의 묶음에 편집한 항목을 다시 담음
+//   items: 편집한 순서의 [{path, title, enabled}] · 묶음 제목 쪽(권 표지)도 항목이면 묶음 이름·링크로 씀
+//   순서를 바꿔 다른 묶음 사이로 옮긴 항목은 그 자리의 묶음에 들어감 (같은 권이 두 번 나오지 않게)
+function mergeTocTree(tree, items){
+  const where=new Map();   // path → {groups:[묶음…], node, extras:[같은 문서의 다른 위치], header}
+  (function walk(nodes, groups){
+    for(const n of nodes){
+      if(n.children.length){
+        walk(n.children, [...groups,n]);
+        if(n.path&&!where.has(n.path)) where.set(n.path,{groups:[...groups,n], node:n, extras:[], header:true});
+      }else if(n.path){
+        const w=where.get(n.path);
+        if(w&&!w.header) w.extras.push(n); else if(!w) where.set(n.path,{groups, node:n, extras:[], header:false});
+      }
+    }
+  })(tree||[], []);
+  const names=new Map(), headers=new Set();
+  const list=[];
+  for(const it of items||[]){
+    if(!it.enabled) continue;
+    const w=where.get(it.path);
+    if(w?.header){ names.set(w.node, it.title); headers.add(w.node); }
+    list.push({item:it, groups:w?.groups||[], extras:w?.extras||[], frag:w?.node?.frag||'', header:!!w?.header, path:it.path});
+  }
+  // 양옆이 같은 묶음이면 그 묶음으로 (연속 항목 단위)
+  const key=e=>e.groups[e.groups.length-1]||null;
+  for(let i=0;i<list.length;){
+    let j=i; while(j<list.length&&key(list[j])===key(list[i])) j++;
+    const a=i>0?list[i-1]:null, b=list[j]||null;
+    if(a&&b&&key(a)===key(b)&&key(a)!==key(list[i])&&!list.slice(i,j).some(e=>e.header)) for(let k=i;k<j;k++) list[k].groups=a.groups;
+    i=j;
+  }
+  const out=[], closed=new Set();
+  let open=[];   // [{g, node}]
+  list.forEach((e,i)=>{
+    if(e.groups.some(g=>closed.has(g))&&!e.header) e.groups=open.map(o=>o.g);
+    let k=0; while(k<open.length&&k<e.groups.length&&open[k].g===e.groups[k]) k++;
+    open.slice(k).forEach(o=>closed.add(o.g));
+    open=open.slice(0,k);
+    for(const g of e.groups.slice(k)){
+      const node={label:names.get(g)||g.label, path:headers.has(g)?g.path:'', frag:headers.has(g)?g.frag:'', linked:!!g.path, children:[]};
+      (open.length?open[open.length-1].node.children:out).push(node);
+      open.push({g, node});
+    }
+    if(e.header) return;   // 묶음 자체가 이 항목
+    const host=open.length?open[open.length-1].node.children:out;
+    host.push({label:e.item.title, path:e.path, frag:e.frag, children:[]});
+    e.extras.forEach(x=>host.push({label:x.label, path:x.path, frag:x.frag, children:[]}));
+  });
+  // 원래 링크가 있던 묶음은 첫 항목으로 연결
+  (function link(nodes){ nodes.forEach(n=>{ link(n.children); if(!n.path&&n.linked&&n.children.length){ n.path=n.children[0].path; n.frag=n.children[0].frag; } }); })(out);
+  return out;
+}
+// 파일 from에서 to로 가는 상대 경로 (한글·공백은 URL 인코딩)
+function _relHref(from, to, frag){
+  const a=String(from).split('/').slice(0,-1), b=String(to).split('/');
+  while(a.length&&b.length>1&&a[0]===b[0]){ a.shift(); b.shift(); }
+  return a.map(()=>'..').concat(b.map(x=>encodeURI(x).replace(/#/g,'%23').replace(/\?/g,'%3F'))).join('/')+(frag?'#'+frag:'');
+}
+// nav 문서에서 목차 <ol>만 교체 — 바로가기·쪽 목록·제목·스타일은 그대로. 목차를 못 찾으면 null
+function replaceNavToc(navText, navPath, tree){
+  const m=_TOC_NAV_RX.exec(String(navText||''));
+  if(!m) return null;
+  const nav=m[0], a=nav.search(/<ol\b/), b=nav.lastIndexOf('</ol>');
+  if(a<0||b<a) return null;
+  const head=nav.slice(a, nav.indexOf('>',a)+1);
+  const ol=(nodes,open)=>open+'\n'+nodes.map(n=>'<li>'+
+    (n.path?`<a href="${escHtml(_relHref(navPath,n.path,n.frag))}">${escHtml(n.label)}</a>`:`<span>${escHtml(n.label)}</span>`)+
+    (n.children.length?'\n'+ol(n.children,'<ol>')+'\n':'')+'</li>').join('\n')+'\n</ol>';
+  const next=nav.slice(0,a)+ol(tree,head)+nav.slice(b+5);
+  return navText.slice(0,m.index)+next+navText.slice(m.index+nav.length);
+}
+// NCX에서 <navMap> 안만 교체 — head(dtb:uid 등)는 그대로, 깊이만 맞춤. navMap이 없으면 null
+function replaceNcxToc(ncxText, ncxPath, tree, docTitle){
+  const m=/(<navMap\b[^>]*>)([\s\S]*?)(<\/navMap>)/.exec(String(ncxText||''));
+  if(!m) return null;
+  let no=0, depth=0;
+  const first=n=>n.path?n:(n.children.map(first).find(Boolean)||null);
+  const pts=(nodes,d)=>nodes.map(n=>{
+    const t=first(n); if(!t) return '';
+    depth=Math.max(depth,d); no++;
+    return `<navPoint id="np${no}" playOrder="${no}"><navLabel><text>${escHtml(n.label)}</text></navLabel><content src="${escHtml(_relHref(ncxPath,t.path,t.frag))}"/>${n.children.length?'\n'+pts(n.children,d+1)+'\n':''}</navPoint>`;
+  }).join('\n');
+  const body=pts(tree,1);
+  let out=ncxText.slice(0,m.index)+m[1]+'\n'+body+'\n'+m[3]+ncxText.slice(m.index+m[0].length);
+  out=out.replace(/(<meta\b[^>]*name="dtb:depth"[^>]*content=")[^"]*(")/,(x,a,b)=>a+Math.max(1,depth)+b);
+  if(docTitle) out=out.replace(/(<docTitle>\s*<text>)[^<]*(<\/text>)/,(x,a,b)=>a+escHtml(docTitle)+b);
+  return out;
+}
+
 // ── 적용 ──
 async function applyDirectEdit(){
   if(!E.epubZip){ Toast.warn('EPUB 파일을 먼저 불러와주세요.'); return; }
@@ -1700,37 +1851,31 @@ async function applyDirectEdit(){
       opfXml=spined;
       newZip.file(opfPath, opfXml);
 
-      // NCX 재생성
-      ep(50,'NCX 목차 재생성 중...');
-      const ncxPath=opfBase+(opfXml.match(/href="([^"]*\.ncx)"/)?.[1]||'toc.ncx');
-      const navPoints=enabledItems.map((it,idx)=>`
-    <navPoint id="np${idx+1}" playOrder="${idx+1}">
-      <navLabel><text>${escHtml(it.title)}</text></navLabel>
-      <content src="${it.href.replace(opfBase,'')}"/>
-    </navPoint>`).join('');
-      const ncxXml=`<?xml version="1.0" encoding="UTF-8"?>
-<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
-  <head><meta name="dtb:depth" content="1"/></head>
-  <docTitle><text>${escHtml(newTitle||E.chapters[0]?.title||'')}</text></docTitle>
-  <navMap>${navPoints}
-  </navMap>
-</ncx>`;
-      newZip.file(ncxPath, ncxXml);
-
-      // Nav HTML 재생성 (EPUB3)
-      const navPath=Object.keys(E.epubZip.files).find(f=>f.includes('nav') && f.endsWith('.xhtml'));
-      if(navPath){
-        const navItems=enabledItems.map(it=>
-          `<li><a href="${it.href.replace(opfBase,'')}">${escHtml(it.title)}</a></li>`
-        ).join('\n      ');
-        const navHtml=`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-<head><meta charset="UTF-8"/><title>목차</title></head>
-<body><nav epub:type="toc"><ol>
-      ${navItems}
-</ol></nav></body></html>`;
-        newZip.file(navPath, navHtml);
+      // ★ Phase 45: 원래 목차의 묶음·바로가기를 지키며 목차만 교체
+      ep(50,'목차 다시 쓰는 중...');
+      const navPath=findNavXhtml(E.epubZip.files, opfXml, opfBase);
+      const ncxPath=findMainNcx(E.epubZip.files, opfXml, opfBase);
+      const navText=navPath?await E.epubZip.file(navPath).async('text'):'';
+      const ncxText=ncxPath?await E.epubZip.file(ncxPath).async('text'):'';
+      const navTree=parseNavTree(navText, navPath);
+      const oldTree=navTree.length?navTree:parseNcxTree(ncxText, ncxPath);
+      const itemPath=href=>_epubResolve('', href);
+      const tree=mergeTocTree(oldTree, enabledItems.map(it=>({path:itemPath(it.href), title:it.title, enabled:true})));
+      let wrote=0;
+      const newNav=navPath?replaceNavToc(navText, navPath, tree):null;
+      if(newNav){ newZip.file(navPath, newNav); wrote++; }
+      const newNcx=ncxPath?replaceNcxToc(ncxText, ncxPath, tree, newTitle):null;
+      if(newNcx){ newZip.file(ncxPath, newNcx); wrote++; }
+      // 목차 파일이 하나도 없는 EPUB — NCX를 새로 만들어 manifest·spine에 등록
+      if(!wrote){
+        const id='ncx_toc', path=opfBase+'toc.ncx';
+        const uid=opfXml.match(/<dc:identifier\b[^>]*>([^<]*)</)?.[1]?.trim()||'';
+        newZip.file(path, replaceNcxToc('<?xml version="1.0" encoding="UTF-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n<head><meta name="dtb:uid" content="'+uid+'"/><meta name="dtb:depth" content="1"/><meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>\n<docTitle><text>'+escHtml(newTitle||'목차')+'</text></docTitle>\n<navMap></navMap>\n</ncx>', path, tree, ''));
+        if(!ncxPath){
+          opfXml=opfXml.replace('</manifest>',()=>'<item id="'+id+'" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\n</manifest>');
+          if(!/<spine\b[^>]*\btoc="/.test(opfXml)) opfXml=opfXml.replace(/<spine\b/,()=>'<spine toc="'+id+'"');
+          newZip.file(opfPath, opfXml);
+        }
       }
       ep(80,'완료 중...');
     }

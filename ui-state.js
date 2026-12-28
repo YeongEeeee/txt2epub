@@ -1072,6 +1072,9 @@ function setupEventDelegate(){
     resetBatchAll: () => typeof resetBatchAll==='function'&&resetBatchAll(),
     resetBatchTxt: () => typeof resetBatchTxt==='function'&&resetBatchTxt(),
     resetBatchEpub: () => typeof resetBatchEpub==='function'&&resetBatchEpub(),   // ★ EPUB 검수
+    openEpubFolder: () => typeof openEpubFolder==='function'&&openEpubFolder(),   // ★ Phase 45
+    restoreEpubBackup: (el) => typeof restoreEpubBackup==='function'&&restoreEpubBackup(el?.dataset?.at),
+    clearEpubBackups: () => typeof clearEpubBackups==='function'&&clearEpubBackups(),
     resetBatchCover: () => typeof resetBatchCover==='function'&&resetBatchCover(),
     resetEditAll:  () => typeof resetEditAll==='function'&&resetEditAll(),
     resetEditEpub: () => typeof resetEditEpub==='function'&&resetEditEpub(),
@@ -1393,6 +1396,9 @@ window.initUiState = function initUiState(){
   setupEventDelegate();
   applyShortcutLabels();
   updateSettingsSummary();
+  // ★ Phase 45: 폴더 저장은 지원 브라우저에서만 · 보관한 원본 목록
+  setShown(document.getElementById('batchFolderRow'), typeof folderSaveSupported==='function'&&folderSaveSupported());
+  typeof renderEpubBackups==='function'&&renderEpubBackups();
   typeof _syncBatchSpellControl==='function'&&_syncBatchSpellControl();   // ★ Phase 43: 기억한 선택을 토글에 반영
   renderCssPresetList&&renderCssPresetList();
   typeof renderHistory==='function'&&renderHistory();
