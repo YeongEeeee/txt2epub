@@ -612,10 +612,13 @@ const _sStore  = StateManager.create('convert', {
 });
 // ★ 일괄 변환 '간격 분할 일괄 적용' 기본 켜짐 — 사용자가 끈 적이 있으면('0') 그 선택을 기억
 function _batchSplitPref(){ try{ return localStorage.getItem('novelepub_batch_split_on')!=='0'; }catch(e){ return true; } }
+// ★ Phase 43: 일괄 변환 '맞춤법 자동 수정' 기본 켜짐 — 설정 탭 토글(변환 탭용)과 별개, 끄면 그 선택을 기억
+function _batchSpellPref(){ try{ return localStorage.getItem('novelepub_batch_spell_on')!=='0'; }catch(e){ return true; } }
 const _bStore  = StateManager.create('batch', {
   txtFiles:[], coverMap:{}, results:[], urlCoverFile:null,
   patterns:{}, sampleTexts:{}, totalChs:{},
   splitModes:{}, batchSplit:{enabled:_batchSplitPref(), template:'{N}화'},   // ★ v3: 일괄 변환 간격 분할 (convert.js _resolveBatchSplit) · 기본 켜짐
+  spellFix:_batchSpellPref(),   // ★ Phase 43: 일괄 변환 TXT 맞춤법 자동 수정 (convert.js batchCleanupOpts)
   epubFiles:[], epubAudit:{}, failedEpubIdx:[]   // ★ EPUB 검수: 일괄 변환에 넣은 EPUB · 파일별 검수 결과 · 실패한 EPUB
 });
 const _eStore  = StateManager.create('edit', {

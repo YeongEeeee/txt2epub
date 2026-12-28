@@ -2636,6 +2636,47 @@ function pickBatchChapterMode(split, verdict){
   if(split.source==='global'&&verdict?.state==='ok') return 'pattern';
   return 'interval';
 }
+// ★ Phase 43: 목록의 방식 배지 — 자동 분석 결과로 실제 변환 방식(pickBatchChapterMode)을 미리 보여 줌 (순수 함수)
+//   분석 전·읽기 실패는 어느 쪽인지 모르므로 비움
+function batchModeBadgeText(split, state){
+  if(!split) return '';
+  if(split.source==='file') return '간격 '+split.total+'화';
+  if(state==='ok') return '감지된 목차';
+  if(state==='warn'||state==='fail') return '간격 분할(자동)';
+  return '';
+}
+function _renderBatchModeBadge(i){
+  const badge=document.getElementById('bmode_'+i);
+  if(!badge) return;
+  const text=batchModeBadgeText(_resolveBatchSplit(i), _batchStateOf(i));
+  if(badge.textContent!==text) badge.textContent=text;
+  setShown(badge, !!text);
+}
+
+// ════════════════════════════════════════════════════════
+// ★ Phase 43: 일괄 변환 맞춤법 자동 수정 — B.spellFix (기본 켜짐 · 마지막 선택 기억)
+//   엔진은 parser.js applyTextCleanup(SPELL_RULES) 그대로. EPUB 검수 목록은 이 토글과 관계없이 항상 고침
+// ════════════════════════════════════════════════════════
+// 설정 탭 '본문 정리' 옵션에서 맞춤법만 일괄 변환 토글로 바꿈 (순수 함수)
+function batchCleanupOpts(opts, spellOn){
+  return {...(opts||{}), spellFix:!!spellOn};
+}
+// 완료 상태에 붙는 문구 (순수 함수)
+function batchSpellText(spellOn, count){
+  if(!spellOn) return '';
+  return count>0?` · 맞춤법 ${count.toLocaleString('ko-KR')}곳 고침`:' · 맞춤법 고칠 곳 없음';
+}
+function setBatchSpellFix(on){
+  _bStore.set({spellFix:!!on});
+  try{ localStorage.setItem('novelepub_batch_spell_on', on?'1':'0'); }catch(e){}   // core.js _batchSpellPref
+  _syncBatchSpellControl();
+}
+function _syncBatchSpellControl(){
+  const chk=document.getElementById('batchSpellFix');
+  if(chk) chk.checked=B.spellFix!==false;
+  _renderBatchOptionsInfo();
+}
+
 // computeIntervalSplit 옵션으로 변환 (미리보기·실제 변환 공용)
 function _batchSplitOpts(split){
   return split?.titleMode==='line'
@@ -2675,7 +2716,7 @@ function _ensureBatchSplitControls(){
   lbl.htmlFor='batchIntervalMode';
   lbl.textContent='간격 분할 일괄 적용 (N화)';
   const sm=document.createElement('small');
-  sm.textContent='패턴 대신 화수만큼 균등하게 나눠요 · 화수는 파일명 → 감지된 목차 → 자동 추정 순 · 제목 줄이 있으면 그 줄에서 분할';
+  sm.textContent='목차를 먼저 자동 감지하고, 파일명 화수와 맞지 않는 파일만 화수만큼 나눠요 · 화수는 파일명 → 감지된 목차 → 자동 추정 순 · 제목 줄이 있으면 그 줄에서 분할';
   info.append(lbl, sm);
   const sw=document.createElement('label');
   sw.className='sw';
@@ -2750,17 +2791,13 @@ function _syncBatchSplitControls(){
 
 // 배치 목록 항목의 모드 배지 + 파일별 패널의 '패턴 모드로' 버튼 표시 동기화
 function _syncBatchModeBadge(i){
-  const badge=document.getElementById('bmode_'+i);
   const split=_resolveBatchSplit(i);
-  if(badge){
-    badge.textContent=split?(split.source==='file'?'간격 '+split.total+'화':'간격 분할(자동)'):'';
-    setShown(badge, !!split);
-  }
   const clearBtn=document.getElementById('bint_clear_'+i);
   setShown(clearBtn, !!split);
   _syncBatchSplitControls();
-  // ★ Phase 35: 간격 분할 중에는 패턴 감지 배지를 숨기고, 해제되면 아직 분석하지 않은 파일을 분석
-  if(!split&&(B.analysis||{})[i]?.state==='split') queueBatchAnalysis([i]);
+  // ★ Phase 35: 파일별 간격 분할 중에는 패턴 감지 배지를 숨기고, 해제되면 아직 분석하지 않은 파일을 분석
+  //   ★ Phase 43: 전역 토글은 감지가 맞으면 감지 목차를 쓰므로 분석·배지를 그대로 둠
+  if(split?.source!=='file'&&(B.analysis||{})[i]?.state==='split') queueBatchAnalysis([i]);
   _renderBatchCheck(i);
   _renderBatchSummary();
 }
@@ -3326,7 +3363,7 @@ function analyzeBatchText(text, fileName, pat, opts={}){
     detectedName:exactPreset?exactPreset.label:det.name, verdict};
 }
 
-// 파일별 상태 목록 → 요약 수 (순수 함수) — 간격 분할은 감지가 필요 없으므로 '준비'
+// 파일별 상태 목록 → 요약 수 (순수 함수) — 파일별로 지정한 간격 분할은 감지가 필요 없으므로 '준비'
 function summarizeBatchAnalysis(states){
   const s={total:0, ready:0, issue:0, pending:0};
   (states||[]).forEach(st=>{
@@ -3351,7 +3388,7 @@ const _batchQ={seq:0, queue:[], running:false};   // 분석 대기열 — seq가
 let _batchIssueCursor=-1;                          // '확인 필요한 파일 보기'를 누를 때마다 다음 파일로
 
 function _batchStateOf(i){
-  if(_resolveBatchSplit(i)) return 'split';
+  if(_resolveBatchSplit(i)?.source==='file') return 'split';   // ★ Phase 43: 전역 토글은 감지 상태를 보여 줌
   return (B.analysis||{})[i]?.state||'idle';
 }
 function _setBatchAnalysis(i, v){
@@ -3405,7 +3442,7 @@ async function _drainBatchAnalysis(){
       const seq=_batchQ.seq;
       const file=(B.txtFiles||[])[i];
       if(!file) continue;
-      if(_resolveBatchSplit(i)){ _setBatchAnalysis(i,{state:'split'}); continue; }
+      if(_resolveBatchSplit(i)?.source==='file'){ _setBatchAnalysis(i,{state:'split'}); continue; }
       _setBatchAnalysis(i,{state:'running'});
       await yieldToMain();
       let v;
@@ -3431,6 +3468,7 @@ async function _drainBatchAnalysis(){
 
 // 파일별 배지 — 글자(상태 이름)로 의미를 전달하고 색은 보조
 function _renderBatchCheck(i){
+  _renderBatchModeBadge(i);   // ★ Phase 43: 판정이 바뀌면 방식 배지도 함께
   const el=document.getElementById('bchk_'+i);
   if(!el) return;
   const st=_batchStateOf(i);
@@ -3446,7 +3484,7 @@ function _renderBatchCheck(i){
   el.innerHTML=(ic?icon(ic):'')+'<span>'+escHtml(label)+'</span>';  // safe-html: icon()은 고정 SVG, 문구는 escHtml
   el.title=a.reason||'';
   // ★ Phase 36: 이유를 마우스 오버(title) 없이도 보이게 — 배지 아래 한 줄 (모바일 대응)
-  const note=batchNoteText(st, a);
+  const note=batchNoteText(st, a, _resolveBatchSplit(i)?.source==='global');
   if(noteEl){
     noteEl.textContent=note;
     noteEl.dataset.state=st;
@@ -3457,8 +3495,10 @@ function _renderBatchCheck(i){
   setShown(el,true);
 }
 // 배지 아래 메모 — 확인 필요·실패·읽기 실패는 항상, 준비는 누락·중복이 있을 때만
-function batchNoteText(st, a){
+//   fallback: 전역 간격 분할이 켜져 있어 그대로 변환하면 간격 분할로 나뉘는 파일
+function batchNoteText(st, a, fallback=false){
   if(!a) return '';
+  if(fallback&&(st==='warn'||st==='fail')) return [a.reason, '그대로 두면 간격 분할로 변환돼요'].filter(Boolean).join(' — ');
   if(st==='warn'||st==='error') return a.reason||'';
   if(st==='fail') return [a.reason, a.hint].filter(Boolean).join(' — ');
   if(st==='ok'&&a.notes?.length) return a.notes.join(' · ');
@@ -3545,11 +3585,12 @@ function toggleBatchIssueFilter(){
 
 // ★ Phase 38: 접힌 '표지 · 공통 설정' 줄에 지금 상태 요약 — 열지 않아도 무엇이 적용될지
 let _batchOptionsAutoClosed=false;
-function batchOptionsInfoText({files=0, covers=0, pattern='', italic=true, split=false}={}){
+function batchOptionsInfoText({files=0, covers=0, pattern='', italic=true, split=false, spell}={}){
   const parts=[];
   if(files) parts.push(`표지 ${covers}/${files}`);
-  parts.push(split?'간격 분할':pattern?'정규식 지정':'정규식 자동');
+  parts.push(split?'목차 자동(안 맞으면 간격 분할)':pattern?'정규식 지정':'정규식 자동');
   parts.push(italic?'이탤릭 켬':'이탤릭 끔');
+  if(typeof spell==='boolean') parts.push(spell?'맞춤법 켬':'맞춤법 끔');   // ★ Phase 43
   return parts.join(' · ');
 }
 function _renderBatchOptionsInfo(){
@@ -3562,6 +3603,7 @@ function _renderBatchOptionsInfo(){
     pattern:document.getElementById('batchPattern')?.value.trim()||'',
     italic:document.getElementById('batchItalic')?.checked!==false,
     split:!!B.batchSplit?.enabled,
+    spell:B.spellFix!==false,
   });
   if(el.textContent!==text) el.textContent=text;
 }
@@ -4151,6 +4193,9 @@ async function startBatch(onlyIdx, onlyEpubIdx){
   const total=idxs.length+eIdxs.length;
   const globalPat=document.getElementById('batchPattern')?.value.trim();
   const useItalicBatch=document.getElementById('batchItalic')?.checked;
+  // ★ Phase 43: 맞춤법은 일괄 변환 토글로, 나머지 본문 정리는 설정 탭 값으로 (변환 도중 바꿔도 이번 변환은 같은 설정)
+  const spellOn=B.spellFix!==false;
+  const cleanOpts=batchCleanupOpts(getTextCleanupOpts(), spellOn);
 
   try{
     for(let k=0;k<idxs.length;k++){
@@ -4193,16 +4238,20 @@ async function startBatch(onlyIdx, onlyEpubIdx){
           });
         }
         // ★ Phase 13: 설정 탭 '본문 정리'를 일괄 변환에도 적용 (이전: 문단 정합 옵션이 일괄 변환에는 전달되지 않음)
-        chapters=applyTextCleanup(chapters, getTextCleanupOpts()).chapters;
+        const cleaned=applyTextCleanup(chapters, cleanOpts);
+        chapters=cleaned.chapters;
+        const spellCnt=cleaned.stats.spell||0;
         // ★ 파일명에서 시리즈명·권 번호 자동 추출 ('작품 3권.txt' → 작품 / 3)
         const sm=parseSeriesFromName(f.name);
         const blob=await buildEpub({title,author,chapters,coverFile:cover,illMap:[],useItalic:useItalicBatch,
           series:sm?.series||'',seriesIndex:sm?.index||0},
           pct=>{document.getElementById('bpb_'+i).style.width=(30+pct*0.7)+'%';});
-        B.results.push({name:batchEpubName(title, i, B.results),blob,idx:i});
+        B.results.push({name:batchEpubName(title, i, B.results),blob,idx:i,spell:spellCnt});
         if(item)item.className='batch-item done';
         const _doneEl=document.getElementById('bst_'+i);
-        if(_doneEl) _doneEl.textContent='완료 · '+chapters.filter(([h])=>h!=='서문').length+'화'+(split?' (간격 분할)':usedDetect?' (감지된 목차)':'');
+        if(_doneEl) _doneEl.textContent='완료 · '+chapters.filter(([h])=>h!=='서문').length+'화'+(split?' (간격 분할)':usedDetect?' (감지된 목차)':'')+batchSpellText(spellOn, spellCnt);
+        // 무엇을 고쳤는지 — 많이 고친 순 5개 (마우스 오버)
+        if(_doneEl) _doneEl.title=Object.entries(cleaned.stats.spellWords||{}).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([w,n])=>w+' '+n).join(' · ');
         document.getElementById('bpb_'+i).style.width='100%';
       }catch(e){
         // ★ 개별 파일 오류: 해당 항목만 실패 표시 후 루프 계속 (전체 중단 없음)
@@ -4233,7 +4282,7 @@ async function startBatch(onlyIdx, onlyEpubIdx){
           const blob=await r.zip.generateAsync({type:'blob',mimeType:'application/epub+zip',compression:'DEFLATE',
             compressionOptions:{level:parseInt(document.getElementById('optCompression')?.value||'6',10)||6}},
             meta=>{ if(pb) pb.style.width=Math.floor(meta.percent)+'%'; });
-          B.results.push({name:batchEpubResultName(f.name, 'e'+i, B.results), blob, idx:'e'+i});
+          B.results.push({name:batchEpubResultName(f.name, 'e'+i, B.results), blob, idx:'e'+i, spell:r.count});
           if(st) st.textContent='완료 · 맞춤법 '+r.count+'곳 고침';
         }else{
           noFix++;
@@ -4257,9 +4306,10 @@ async function startBatch(onlyIdx, onlyEpubIdx){
     document.getElementById('batchProgBar').style.width='100%';
     document.getElementById('batchProgMsg').textContent='완료! '+okNow+'/'+total+'개 성공';
     // ★ EPUB만 넣었고 모두 고칠 곳이 없으면 받을 파일이 없음 — 빈 ZIP 버튼 대신 문구로 (최종 검토)
+    const spellAll=B.results.reduce((n,r)=>n+(r.spell||0),0);   // ★ Phase 43: TXT·EPUB에서 고친 곳 합계
     document.getElementById('batchResultMsg').textContent=(!B.results.length&&noFix&&!failAll)
       ?`맞춤법 고칠 곳이 없어 새로 만든 EPUB이 없어요 (EPUB ${noFix}개)`
-      :batchResultText(B.results.length, failAll, all)+(noFix?` · 맞춤법 고칠 곳 없는 EPUB ${noFix}개`:'');
+      :batchResultText(B.results.length, failAll, all)+(spellAll?batchSpellText(true, spellAll):'')+(noFix?` · 맞춤법 고칠 곳 없는 EPUB ${noFix}개`:'');
     setShown(document.getElementById('batchZipBtn'), B.results.length>0);
     const retryBtn=document.getElementById('batchRetryBtn');
     if(retryBtn) retryBtn.textContent=`실패한 ${failAll}개 다시`;
