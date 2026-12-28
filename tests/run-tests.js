@@ -30,6 +30,7 @@
  *  23. Phase 32 (UI 정제 3단계 — 디자인 축소): CSS 리터럴 0 · 무한 애니메이션 1 · 화면 이모지 0 → SVG 아이콘 · JS 인라인 스타일 → 클래스·hidden
  *  24. Phase 33 (UI 정제 4단계 — 정보 구조): 기본 경로만 펼침(분할 규칙·목차 편집·삽화 접기) · 데스크톱 2단 · 레이아웃 이동 방지
  *  25. Phase 34 (신뢰 기능): EPUB 구조 검사(생성 EPUB 통과 · 일부러 망가뜨린 11종 검출) · 실제 XHTML·CSS 미리보기 · 본문 정리 전후 비교
+ *  34. 일괄 변환 맞춤법 토글(기본 켜짐·선택 기억) · 간격 분할이 켜져 있어도 목차 자동 분석
  *  33. EPUB 검수: 목차에 없는 챕터·순서·제목 불일치·화수·nav/NCX·빈/짧은·같은 본문·깨진 글자·EPUB2 구조 · 맞춤법 고친 EPUB
  *  31. Phase 40 (간격 분할 v2): 글자 수 기준 · 전체 최적화 · 파일 안 제목 찾기(번호 흐름·반복 구분선·머리줄·드문 빈 줄) — 정답을 아는 합성 원고로 정확도 하한
  *  30. Phase 39 (일괄 변환 편의): 제목 그대로·검색어만 정리·직접 고치기 · 표지 검색 결과가 실제 변환 표지로 · 표지 없는 파일 차례로 · 실패한 파일만 다시 · 완료 알림
@@ -1744,7 +1745,7 @@ async function main(){
     check('[사전분석] 요약: 분석 중·준비·확인 필요 집계 (간격 분할은 준비)', TXT(SUM(['ok', 'split', 'warn', 'fail', 'running', 'pending'])) === '파일 6개 · 분석 중 2 · 준비 2 · 확인 필요 2');
     check('[사전분석] 요약: 모두 준비 · 빈 목록은 빈 문자열', TXT(SUM(['ok', 'ok', 'split'])) === '파일 3개 · 모두 준비됐어요' && TXT(SUM([])) === '');
     // 26-5. 대기열 — 순서대로 분석 · 새 목록(reset)이면 이전 결과 버림 · 중단하면 대기 중이던 파일은 idle, 패턴은 그대로
-    const qNames = ['_batchQ', '_batchStateOf', '_setBatchAnalysis', 'queueBatchAnalysis', 'cancelBatchAnalysis', '_drainBatchAnalysis', '_batchPatternFor', '_batchDetectOpts', '_renderBatchCheck', '_renderBatchSummary', '_bindBatchPatternChange', ...pure];
+    const qNames = ['_batchQ', '_batchStateOf', 'batchModeBadgeText', '_renderBatchModeBadge', '_setBatchAnalysis', 'queueBatchAnalysis', 'cancelBatchAnalysis', '_drainBatchAnalysis', '_batchPatternFor', '_batchDetectOpts', '_renderBatchCheck', '_renderBatchSummary', '_bindBatchPatternChange', ...pure];
     const mkQ = () => {
       const Bst = { txtFiles: [], patterns: {}, analysis: {} };
       const order = [];
@@ -1894,7 +1895,7 @@ async function main(){
         && JSON.stringify(BS({ total: 2, ready: 2, issue: 0, pending: 0 })) === JSON.stringify({ text: '준비 2', tone: 'ok', btn: '2개 변환 시작' }));
       check('[한화면] 접힌 설정 줄 요약: 표지 수 · 정규식(간격 분할 우선) · 이탤릭',
         OI({ files: 7, covers: 3, pattern: '', italic: true }) === '표지 3/7 · 정규식 자동 · 이탤릭 켬'
-        && OI({ files: 2, covers: 0, pattern: '^x', italic: false, split: true }) === '표지 0/2 · 간격 분할 · 이탤릭 끔' && OI({}) === '정규식 자동 · 이탤릭 켬');
+        && OI({ files: 2, covers: 0, pattern: '^x', italic: false, split: true }) === '표지 0/2 · 목차 자동(안 맞으면 간격 분할) · 이탤릭 끔' && OI({}) === '정규식 자동 · 이탤릭 켬');
       check('[한화면] 마크업: 표지·공통 설정 <details open> + 요약 줄 · 필터 버튼 aria-pressed · 하단 바 상태(aria-live) · 시작 버튼 id',
         /<details class="settings-details batch-options" id="batchOptions" open>\s*<summary class="settings-summary"><span>표지 · 공통 설정<\/span><span id="batchOptionsInfo" class="batch-options-info"><\/span><\/summary>/.test(html)
         && /id="batchFilterBtn" class="btn btn-ghost btn-sm" data-action="toggleBatchIssueFilter" aria-pressed="false" aria-controls="batchList" hidden>확인 필요만</.test(html)
@@ -2241,6 +2242,43 @@ async function main(){
     check('[검수] 앱이 만든 EPUB은 목차·구조 확인할 항목 없음', ra.result.toc.notInToc.length === 0 && ra.result.toc.order.length === 0 && ra.result.toc.mismatch.length === 0 && ra.structure.passed === ra.structure.total, JSON.stringify([ra.result.toc, ra.structure.passed, ra.structure.total]));
   } catch (e) {
     check('[검수] EPUB 검수 모듈 로드·실행', false, String(e && e.stack || e).slice(0, 300));
+  }
+  // ── 34. 일괄 변환 — 맞춤법 수정 토글 · 간격 분할이 켜져 있어도 목차 자동 분석 (Phase 43) ──
+  try {
+    const cv = readRoot('convert.js'), co = readRoot('core.js'), ui = readRoot('ui-state.js'), html = readRoot('index.html');
+    const make = (names, globals) => { try { return sandbox('convert.js', names, globals || {}); } catch (e) { return null; } };
+    const get = (c, n) => c ? vm.runInContext(n, c) : null;
+
+    const c1 = make(['batchCleanupOpts', 'batchSpellText', 'batchModeBadgeText']);
+    const OPT = get(c1, 'batchCleanupOpts'), TXT = get(c1, 'batchSpellText'), BADGE = get(c1, 'batchModeBadgeText');
+    const base = { noise: true, spellFix: false, spellSkip: ['금새'] };
+    const on = OPT && OPT(base, true), off = OPT && OPT({ ...base, spellFix: true }, false);
+    check('[일괄맞춤법] 맞춤법은 일괄 변환 토글이 결정 · 다른 정리 옵션·예외 표기는 설정 탭 그대로 · 원본 옵션 불변',
+      !!on && on.spellFix === true && on.noise === true && on.spellSkip.join() === '금새' && off.spellFix === false && base.spellFix === false);
+    const cleaned = on && G('applyTextCleanup')([['1화 됬다', '그렇게 됬다. "내가 할께요." 금새 갔다.']], on);
+    check('[일괄맞춤법] 제목·대사 말투·예외 표기는 그대로, 본문만 수정', !!cleaned && cleaned.chapters[0][0] === '1화 됬다' && cleaned.chapters[0][1] === '그렇게 됐다. "내가 할께요." 금새 갔다.' && cleaned.stats.spell === 1);
+    check('[일괄맞춤법] 완료 문구 — 켜짐 N곳 / 고칠 곳 없음 / 꺼짐이면 표시 안 함', !!TXT && TXT(true, 1234) === ' · 맞춤법 1,234곳 고침' && TXT(true, 0) === ' · 맞춤법 고칠 곳 없음' && TXT(false, 0) === '');
+    check('[일괄맞춤법] 마크업 · 위임 · 초기 동기화', /id="batchSpellFix" checked data-input-action="saveBatchSpell"/.test(html) && /saveBatchSpell:/.test(ui) && /_syncBatchSpellControl\(\);/.test(ui));
+    check('[일괄맞춤법] 실제 변환에 연결', /applyTextCleanup\(chapters, cleanOpts\)/.test((cv.match(/async function startBatch[\s\S]*?\n\}/) || [''])[0]) && /batchCleanupOpts\(getTextCleanupOpts\(\), spellOn\)/.test(cv));
+    const prefSrc = (co.match(/function _batchSpellPref\(\)\{.*\}/) || [''])[0];
+    const pref = v => prefSrc ? vm.runInNewContext(prefSrc + ';_batchSpellPref()', { localStorage: { getItem: () => v } }) : null;
+    check('[일괄맞춤법] 기본 켜짐 · 끈 선택 기억 · 저장소가 막혀도 켜짐', pref(null) === true && pref('1') === true && pref('0') === false && !!prefSrc && vm.runInNewContext(prefSrc + ';_batchSpellPref()', {}) === true);
+    check('[일괄맞춤법] 상태는 _bStore 초기값', /spellFix:_batchSpellPref\(\)/.test(co));
+
+    const g = { source: 'global', total: 0 }, f = { source: 'file', total: 30 };
+    check('[일괄목차] 배지 — 준비면 감지된 목차, 어긋남·실패만 간격 분할, 분석 전에는 단정하지 않음',
+      !!BADGE && BADGE(g, 'ok') === '감지된 목차' && BADGE(g, 'warn') === '간격 분할(자동)' && BADGE(g, 'fail') === '간격 분할(자동)' && BADGE(g, 'pending') === '' && BADGE(f, 'split') === '간격 30화' && BADGE(null, 'ok') === '');
+    const stOf = split => { const c = make(['_batchStateOf'], { B: { analysis: { 0: { state: 'warn' } } }, _resolveBatchSplit: () => split }); return c && get(c, '_batchStateOf')(0); };
+    check('[일괄목차] 전역 간격 분할은 감지 상태를 숨기지 않음 · 파일별 지정만 split', stOf(g) === 'warn' && stOf(f) === 'split' && stOf(null) === 'warn');
+    const drain = (cv.match(/async function _drainBatchAnalysis[\s\S]*?\n\}/) || [''])[0];
+    check('[일괄목차] 전역 간격 분할이어도 자동 분석을 건너뛰지 않음', /if\(_resolveBatchSplit\(i\)\?\.source==='file'\)/.test(drain));
+    const NOTE = get(make(['batchNoteText']), 'batchNoteText');
+    check('[일괄목차] 어긋난 파일은 그대로 두면 간격 분할로 변환된다고 안내',
+      NOTE('warn', { reason: '어긋남' }, true) === '어긋남 — 그대로 두면 간격 분할로 변환돼요' && NOTE('fail', { reason: '감지 못함', hint: '패턴을 고르세요' }, true) === '감지 못함 — 그대로 두면 간격 분할로 변환돼요' && NOTE('fail', { reason: '감지 못함', hint: '패턴을 고르세요' }) === '감지 못함 — 패턴을 고르세요' && NOTE('error', { reason: '읽기 실패' }, true) === '읽기 실패');
+    const OI = get(make(['batchOptionsInfoText']), 'batchOptionsInfoText');
+    check('[일괄맞춤법] 접힌 설정 줄에 켬/끔 표시', OI({ files: 2, covers: 1, split: true, spell: true }) === '표지 1/2 · 목차 자동(안 맞으면 간격 분할) · 이탤릭 켬 · 맞춤법 켬' && OI({ spell: false }).endsWith('맞춤법 끔'), OI({ files: 2, covers: 1, split: true, spell: true }));
+  } catch (e) {
+    check('[일괄맞춤법] 실행', false, String(e && e.stack || e).slice(0, 400));
   }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');

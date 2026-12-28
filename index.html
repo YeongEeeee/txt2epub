@@ -429,6 +429,11 @@
       <div><label for="batchItalic">회상 대사 이탤릭</label></div>
       <label class="sw"><input type="checkbox" id="batchItalic" checked><span class="sw-slider" aria-hidden="true"></span></label>
     </div>
+    <!-- ★ Phase 43: 일괄 변환 TXT 맞춤법 — 기본 켜짐 · 설정 탭 토글과 별개 · '고치지 않을 표기'는 설정 탭 값을 함께 씀 -->
+    <div class="toggle-row u-py-6">
+      <div><label for="batchSpellFix">맞춤법 자동 수정</label><small>됬→됐 · 몇일→며칠처럼 확실한 표기 실수만 고쳐요 · 챕터 제목과 대사 속 말투(할께요 등)는 그대로</small></div>
+      <label class="sw"><input type="checkbox" id="batchSpellFix" checked data-input-action="saveBatchSpell"><span class="sw-slider" aria-hidden="true"></span></label>
+    </div>
     <!-- ★ 설정 탭과 공유되는 현재 스타일 요약 (updateSettingsSummary가 settingsSummary와 함께 갱신) -->
     <div class="batch-setting-wrap">
       <div class="flex-row-sb">

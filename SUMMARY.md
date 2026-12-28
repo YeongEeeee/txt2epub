@@ -946,6 +946,19 @@
 - 사용성 시험(접힌 기능을 찾을 수 있는지)은 하지 않음 — 감지 실패 시 자동 펼침만 테스트로 보장
 
 
+### Phase 43 — 일괄 변환 맞춤법 자동 수정 · 목차 자동 분석 복구
+
+- 맞춤법 — 엔진(Phase 41)은 일괄 변환에도 연결돼 있었지만 설정 탭 토글(기본 꺼짐)을 따라가 TXT에는 적용되지 않았음 → 일괄 변환 탭 토글 `batchSpellFix`(`B.spellFix` · 초기값 `_batchSpellPref()` 기본 켜짐). `batchCleanupOpts`가 설정 탭 옵션에서 맞춤법만 바꿔 `applyTextCleanup`에 넘김
+- 목차 — Phase 41에서 전역 간격 분할이 기본 켜짐이 되면서 Phase 35 자동 사전 분석이 건너뛰어졌음 → `_batchStateOf`·`_drainBatchAnalysis`는 **파일별로 지정한** 간격 분할만 건너뜀. `batchModeBadgeText`가 판정으로 실제 변환 방식(`pickBatchChapterMode`)을 미리 표시
+- 결과 — 파일별 `맞춤법 N곳 고침`, 완료 카드에 TXT·EPUB 합계
+
+| 측정 | 이전 | Phase 43 |
+|---|---|---|
+| 회귀 테스트 (`npm test`) | 697 | **709** |
+| Chrome 시험: TXT 3개 + 표지 1개, 서술의 `됬다고` 492곳 중 고친 곳 | — | 492 (켬) · 0 (끔) |
+
+---
+
 ### Phase 42 — EPUB 검수 (편집 탭 · 일괄 변환)
 
 > 설계 `docs/superpowers/specs/2026-12-22-epub-audit-design.md` · 계획 `docs/superpowers/plans/2026-12-22-epub-audit.md`
