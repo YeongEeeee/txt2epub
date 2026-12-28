@@ -282,6 +282,7 @@ index.html      — 단일 페이지 SPA 마크업 (1,302줄)
 ├── style.css   — 디자인 토큰(글꼴·타입 스케일·반경·색), 키프레임 (1,315줄)
 ├── core.js     — StateManager, Toast, SettingsDB, EventBus, Cloudflare 프록시 (848줄)
 ├── convert.js  — 변환 탭 로직: 파일 I/O, 인코딩·디코딩 캐시, 이미지, 삽화, 표지 자동 매칭, 파싱 Worker 관리 (2,892줄)
+├── spell.js    — 맞춤법 사전(규칙·근거)·대사 속 말투 보호·확인할 표현 — Phase 48, parser.js에서 분리
 ├── parser.js   — 텍스트 파싱 엔진(패턴 단일 소유), 본문 렌더링 단일 소스, 목차 줄 범위 모델·가상 목록, 계층 목차, 시리즈 메타, Worker 소스 생성 (3,755줄)
 ├── ui-state.js — 테마, CSS 미리보기, 탭/칩/피드/스와이프, 이벤트 위임 등록 (1,317줄)
 ├── settings.js — CSS/폰트/프리셋/스킨, 스마트 패턴, 히스토리, Gemini API (1,373줄)

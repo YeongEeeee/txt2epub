@@ -25,7 +25,7 @@ const JSON_OUT = process.argv.includes('--json');
 
 const css  = read('style.css');
 const html = read('index.html');
-const JS_FILES = ['core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'parser.js', 'epub-gen.js', 'epub-audit.js'];
+const JS_FILES = ['core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js'];
 const js = Object.fromEntries(JS_FILES.map(f => [f, read(f)]));
 
 // 주석 제거 (문자열 안의 /* 는 style.css에 없다고 가정)

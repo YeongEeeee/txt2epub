@@ -3,7 +3,8 @@
 // NovelEPUB | TXT → EPUB3
 //
 // 의존성 (실행 시점 전역):
-//   parser.js  — fixSpellingLine, _resolveSpellSkip, reviewSpellingLine, spellBasis, SPELL_REVIEW, buildTocReview
+//   spell.js   — fixSpellingLine, _resolveSpellSkip, reviewSpellingLine, spellBasis, SPELL_REVIEW
+//   parser.js  — buildTocReview
 //   epub-gen.js — validateEpubZip, _epubResolve
 //   JSZip
 // 내보내는 심볼:
@@ -157,7 +158,7 @@ function _audFixXhtml(html, skip, onHit, onSeg){
   }
   return {html:changed?s.slice(0,start)+out+s.slice(stop):s, hits};
 }
-// skip: 건너뛸 규칙 키 Set (parser.js _resolveSpellSkip 결과)
+// skip: 건너뛸 규칙 키 Set (spell.js _resolveSpellSkip 결과)
 function fixSpellingXhtml(html, skip){
   const r=_audFixXhtml(html, skip||new Set(), null);
   return {html:r.html, hits:r.hits};
