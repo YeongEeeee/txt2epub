@@ -934,7 +934,7 @@
       <div><label for="optNormalizeSymbols">기호 정리</label><small>... · . . . · ‥ → … 로 통일하고 따옴표 스타일을 맞춰요</small></div>
       <label class="sw"><input type="checkbox" id="optNormalizeSymbols" data-input-action="saveExtraSettings"><span class="sw-slider" aria-hidden="true"></span></label>
     </div>
-    <!-- ★ 맞춤법 자동 수정 — 내장 사전 (parser.js SPELL_RULES) · 대사 속 말투는 그대로 -->
+    <!-- ★ 맞춤법 자동 수정 — 내장 사전 (spell.js SPELL_RULES) · 대사 속 말투는 그대로 -->
     <div class="toggle-row">
       <div><label for="optSpellFix">맞춤법 자동 수정</label><small>한글 맞춤법·표준어 규정에 어긋난 확실한 표기만 고쳐요(됬→됐 · 몇일→며칠) · 대사 속 말투(할께요 등)는 그대로</small></div>
       <label class="sw"><input type="checkbox" id="optSpellFix" data-input-action="saveCleanupSpell"><span class="sw-slider" aria-hidden="true"></span></label>
@@ -1501,6 +1501,8 @@
 
 <!-- ★ Phase 31: 모든 스크립트 defer — HTML을 끝까지 읽고 첫 화면을 그린 뒤 적힌 순서대로 실행 (DOMContentLoaded 직전)
      측정: Lighthouse 모바일에서 스크립트가 렌더 차단 리소스로 잡혔음 (parser.js 221KB 등) -->
+<!-- 맞춤법 사전·엔진 (spell.js) — parser.js 본문 정리와 EPUB 검수가 호출 -->
+  <script src="spell.js" defer></script>
 <!-- ④ 파싱/목차 모듈 (parser.js) -->
   <script src="parser.js" defer></script>
   <!-- ⑤ EPUB3 생성 엔진 (epub-gen.js) -->

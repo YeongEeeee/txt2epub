@@ -115,6 +115,7 @@ function runWorker(src, message, extra = {}){
 
 async function main(){
   const app = makeAppContext();
+  loadScript(app, 'spell.js');
   loadScript(app, 'parser.js');
   loadScript(app, 'epub-gen.js');
   const G = expr => vm.runInContext(expr, app);
@@ -857,7 +858,7 @@ async function main(){
   // ── 10. Phase 15 — 성능·보안 ──
   {
     const read = readRoot;
-    const APP_JS = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const APP_JS = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const srcs = Object.fromEntries(APP_JS.map(f => [f, read(f)]));
     const html = read('index.html'), eg = srcs['epub-gen.js'], conv = srcs['convert.js'], ui = srcs['ui-state.js'], st = srcs['settings.js'];
 
@@ -966,7 +967,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), ui = read('ui-state.js'), conv = read('convert.js'), core = read('core.js'), css = read('style.css');
-    const allJs = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'].map(read).join('\n');
+    const allJs = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'].map(read).join('\n');
     // 12-1. 변환 진행 상태 — S.converting 단일 소스
     check('[상태] S 초기 상태에 converting:false', /converting:false,/.test(core));
     check('[상태] 모듈 변수 _convertRunning 제거 → S.converting 사용', !/_convertRunning/.test(allJs) && /if\(S\.converting\)\{Toast\.info/.test(conv) && (conv.match(/S\.converting=false;/g) || []).length >= 2);
@@ -1011,7 +1012,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), core = read('core.js'), css = read('style.css');
-    const jsFiles = ['parser.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const jsFiles = ['spell.js', 'parser.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const allJs = jsFiles.map(read).join('\n');
     // 13-1. 헬퍼 동작 — hidden 토글 + 남은 인라인 display 정리 + 요소 없음 안전
     const H = sandbox('core.js', ['setShown']);
@@ -1071,7 +1072,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), css = read('style.css'), hdr = read('_headers');
-    const pageJs = ['parser.js', 'epub-audit.js', 'epub-folder.js', 'convert.js', 'edit.js', 'ui-state.js', 'settings.js', 'cover-search.js', 'core.js', 'main.js'];
+    const pageJs = ['spell.js', 'parser.js', 'epub-audit.js', 'epub-folder.js', 'convert.js', 'edit.js', 'ui-state.js', 'settings.js', 'cover-search.js', 'core.js', 'main.js'];
     const src = Object.fromEntries(pageJs.map(f => [f, read(f)]));
     const allJs = Object.values(src).join('\n');
     // 15-1. 화면에 들어가는 마크업에 style 속성 없음 (EPUB 파일 내용의 <style>은 페이지가 아니라 ZIP에 기록 — 대상 아님)
@@ -1465,7 +1466,7 @@ async function main(){
     // 22-1. 스크립트: theme-boot.js만 동기(head), 나머지는 defer + 원래 실행 순서 유지
     const tags = [...html.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)].map(m => ({ src: m[1], attrs: m[2] }));
     const order = tags.map(t => t.src);
-    check('[정제2] 스크립트 순서 유지', JSON.stringify(order) === JSON.stringify(['theme-boot.js', 'lib/jszip.min.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js']), order.join(','));
+    check('[정제2] 스크립트 순서 유지', JSON.stringify(order) === JSON.stringify(['theme-boot.js', 'lib/jszip.min.js', 'spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js']), order.join(','));
     check('[정제2] theme-boot.js 외 전부 defer', tags.filter(t => t.src !== 'theme-boot.js').every(t => /\bdefer\b/.test(t.attrs)) && !/\bdefer\b/.test(tags[0].attrs));
     const head = html.slice(0, html.indexOf('</head>'));
     check('[정제2] theme-boot.js는 <head>, style.css 뒤', head.indexOf('<script src="theme-boot.js">') > head.indexOf('href="style.css"') && head.includes('<script src="theme-boot.js">'));
@@ -1511,7 +1512,7 @@ async function main(){
   {
     const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const html = read('index.html'), css = read('style.css'), core = read('core.js'), ui = read('ui-state.js'), parser = read('parser.js');
-    const jsFiles = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const jsFiles = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const allJs = jsFiles.map(read).join('\n');
     // 23-1. 정적 지표 — tests/measure-design.js와 같은 계산 (기준선 dfd847b: 색 22회·반경 4종·그림자 33종·무한 11·화면 이모지 218·cssText 73)
     let m = null;
@@ -2044,6 +2045,10 @@ async function main(){
     const t0 = Date.now(); const bigRes = clean(big, { spellFix: true }); const bigMs = Date.now() - t0;
     check('[맞춤법] 10만 줄 1.5초 이내', bigMs < 1500 && bigRes.stats.spell > 80000, bigMs + 'ms');
     console.log(`  · 맞춤법 10만 줄 ${bigMs}ms (고친 곳 ${bigRes.stats.spell})`);
+    // ★ Phase 48: 맞춤법은 spell.js 한 곳 — parser.js에 사본이 없고, 먼저 불러오며, 오프라인에서도 쓸 수 있음
+    const spSrc = fs.existsSync(path.join(ROOT, 'spell.js')) ? read('spell.js') : '', htmlSp = read('index.html');
+    check('[맞춤법] spell.js 단일 소유 · parser.js 앞에서 로드 · SW 프리캐시', /const SPELL_RULES=\[/.test(spSrc) && !/SPELL_RULES=|function fixSpellingLine/.test(read('parser.js'))
+      && htmlSp.indexOf('src="spell.js"') > 0 && htmlSp.indexOf('src="spell.js"') < htmlSp.indexOf('src="parser.js"') && /'\.\/spell\.js'/.test(read('sw.js')) && !/\bdocument\b|\bwindow\b/.test(spSrc));
     // 32-2. 설정 UI · 저장 · 전후 비교 연결
     const html = read('index.html'), st = read('settings.js'), ui = read('ui-state.js'), ps = read('parser.js');
     check('[맞춤법] 설정 토글·예외 입력', /id="optSpellFix" data-input-action="saveCleanupSpell"/.test(html) && /<div id="optSpellPanel" class="opt-subpanel" hidden>/.test(html) && /id="optSpellSkip"[^>]*data-input-action="saveExtraSettings"/.test(html));
@@ -2058,9 +2063,9 @@ async function main(){
     check('[간격기본] 전체 초기화도 마지막 선택', /_bStore\.set\(\{batchSplit:\{enabled:_batchSplitPref\(\),template:'\{N\}화'\}\}\)/.test(cv) && !/batchSplit:\{enabled:false/.test(cv + co));
     // 32-4. 최종 검토 수정
     const ps0 = () => read('parser.js');
-    const appJs = ['parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
+    const appJs = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
     const lb = appJs.filter(f => /\(\?<[=!]/.test(read(f)));
-    check('[맞춤법] Safari 15 — 앱 JS에 정규식 lookbehind 없음 (16.4 미만은 parser.js 전체 구문 오류)', lb.length === 0, lb.join(','));
+    check('[맞춤법] Safari 15 — 앱 JS에 정규식 lookbehind 없음 (16.4 미만은 그 파일 전체 구문 오류)', lb.length === 0, lb.join(','));
     const fp2 = ['지역활동에 참여했다.', '무역활동이 활발했다.', '지역활성화 정책.', '죽이지는 않되, 고통은 주어라.', '먹지도 않되 마시지도 않는다.', '하진 않되 지켜보거라.', '라울께 보고했다.', '가을께 돌아오겠다.', '마을께 다다랐다.', '열 살께 일이다.'];
     check('[맞춤법] 정상 문장 오탐 0 — 역활 합성어·지는/지도/진 않되·이름/때 뒤 께', fp2.every(t => fix(t, none).text === t), JSON.stringify(fp2.map(t => fix(t, none).text).filter((t, k) => t !== fp2[k])));
     check('[맞춤법] 고치지 않은 곳은 횟수에 넣지 않음', fix('먹지 않되 마신다.', none).hits.length === 0 && fix('그건 않되.', none).text === '그건 안 되.');

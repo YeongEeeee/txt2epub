@@ -2704,7 +2704,7 @@ function _renderBatchModeBadge(i){
 
 // ════════════════════════════════════════════════════════
 // ★ Phase 43: 일괄 변환 맞춤법 자동 수정 — B.spellFix (기본 켜짐 · 마지막 선택 기억)
-//   엔진은 parser.js applyTextCleanup(SPELL_RULES) 그대로. EPUB 검수 목록은 이 토글과 관계없이 항상 고침
+//   엔진은 parser.js applyTextCleanup(spell.js SPELL_RULES) 그대로. EPUB 검수 목록은 이 토글과 관계없이 항상 고침
 // ════════════════════════════════════════════════════════
 // 설정 탭 '본문 정리' 옵션에서 맞춤법만 일괄 변환 토글로 바꿈 (순수 함수)
 function batchCleanupOpts(opts, spellOn){
