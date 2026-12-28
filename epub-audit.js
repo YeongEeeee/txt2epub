@@ -8,7 +8,7 @@
 //   JSZip
 // 내보내는 심볼:
 //   readEpubModel, auditEpubModel, auditEpubZip, findBrokenChars
-//   fixSpellingXhtml, fixEpubSpelling, epubAuditSummary, epubSpellFixName, epubAuditOptions
+//   fixSpellingXhtml, fixEpubSpelling, epubAuditSummary, epubSaveName, epubAuditOptions
 //   epubAuditGroups, epubAuditDetail, renderEpubAuditCard, showEpubAuditWord, showEpubAuditDetail
 //
 // ★ 엔진(이 파일 위쪽)과 그룹·문구(epubAuditGroups·epubAuditDetail)는 DOM 비의존 — tests/run-tests.js가 Node에서 직접 실행
@@ -394,9 +394,10 @@ function epubAuditSummary(result){
   return '확인할 항목 '+fmt(n)+'건';
 }
 
-// 받는 파일 이름 — '작품.epub' → '작품_맞춤법.epub'
-function epubSpellFixName(name){
-  return String(name||'book').replace(/\.epub$/i,'')+'_맞춤법.epub';
+// 저장 파일 이름 — 원래 파일명 그대로 (★ Phase 44: 덮어쓰기용 — 이전에는 작업 종류를 꼬리표로 붙임)
+function epubSaveName(name){
+  const s=String(name||'').trim()||'book';
+  return /\.epub$/i.test(s)?s:s+'.epub';
 }
 
 // 화면에서 쓰는 검수 옵션 — 짧은 챕터 기준(설정 슬라이더) · 고치지 않을 표기(설정 '본문 정리')
@@ -510,10 +511,10 @@ function renderEpubAuditCard(host, audit, opts={}){
     box.appendChild(wrap);
     if(g.id==='spell'&&r.spell.count&&opts.fixAction&&!opts.fixed){
       const row=_audEl('div','epub-audit-fix');
-      const fb=_audEl('button','btn btn-accent btn-sm','고쳐서 새 EPUB 받기');
+      const fb=_audEl('button','btn btn-accent btn-sm','고쳐서 EPUB 저장');
       fb.type='button'; fb.dataset.action=opts.fixAction; fb.dataset.key=key;
       row.appendChild(fb);
-      row.appendChild(_audEl('span','epub-audit-none','대사 속 말투는 그대로 · 챕터 제목은 그대로 · 원본 파일은 바뀌지 않아요'));
+      row.appendChild(_audEl('span','epub-audit-none','대사 속 말투는 그대로 · 챕터 제목은 그대로 · 원래 파일명으로 저장해요'));
       box.appendChild(row);
     }
     det.appendChild(box);

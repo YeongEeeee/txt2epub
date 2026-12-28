@@ -1561,6 +1561,49 @@ async function _pickStreamTarget(title){
   }
 }
 
+// ════════════════════════════════════════════════════════
+// ★ Phase 44: 고친 EPUB 저장 — 원래 파일명 그대로, 같은 파일을 골라 덮어쓸 수 있게 (EPUB편집 탭 · 일괄 변환 EPUB 1개)
+//   일반 다운로드는 같은 이름이 있으면 브라우저가 '작품 (1).epub'으로 바꿔 저장하므로 덮어쓸 수 없음
+//   → 지원하는 브라우저(Chrome·Edge 데스크톱)는 저장 창, 아니면 같은 이름으로 다운로드
+//   저장 창에서 기존 파일을 고르는 순간 그 파일이 비워질 수 있음 → 반드시 blob을 다 만든 뒤에만 호출
+//   반환 {status:'saved'|'download'|'cancel', name}
+// ════════════════════════════════════════════════════════
+async function saveEpubBlob(blob, name){
+  if(_streamSaveAvailable()){
+    // 압축이 오래 걸려 클릭 효력이 끝났으면 저장 창을 열 수 없음 → 확인을 한 번 더 받음
+    if(navigator.userActivation&&!navigator.userActivation.isActive){
+      if(!await Toast.confirm('저장할 준비가 됐어요. 저장 위치를 고를까요?')) return {status:'cancel', name};
+    }
+    let handle=null;
+    try{
+      handle=await window.showSaveFilePicker({
+        id:'novelepub-epub',   // 마지막으로 저장한 폴더를 브라우저가 기억
+        suggestedName:name,
+        types:[{description:'EPUB 전자책', accept:{'application/epub+zip':['.epub']}}],
+      });
+    }catch(e){
+      if(e?.name==='AbortError') return {status:'cancel', name};
+      console.warn('[saveEpubBlob]',e);   // 저장 창을 열 수 없음 → 아래 다운로드
+    }
+    if(handle){
+      try{
+        const w=await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+        return {status:'saved', name:handle.name||name};
+      }catch(e){
+        // 고른 파일에 쓰지 못함(다른 앱이 사용 중 등) — 내용을 잃지 않게 다운로드로 받음
+        Toast.error('고른 파일에 저장하지 못해 다운로드로 받아요: '+escHtml(e?.message||'알 수 없는 오류'));
+      }
+    }
+  }
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  return {status:'download', name};
+}
+
 async function startConvert(){
   if(!S.txtFiles.length){Toast.warn('TXT 파일을 선택해주세요.');return;}
   if(S.converting){Toast.info('변환이 이미 진행 중이에요.');return;}
@@ -2944,12 +2987,13 @@ function handleBatchEpub(files){
   _drainBatchEpubAudit();
 }
 
-// 결과 이름 — '작품.epub' → '작품_맞춤법.epub' · 같은 이름이 이미 있으면 ' (2)'
+// 결과 이름 — 원래 파일명 그대로(★ Phase 44) · 같은 결과 이름이 이미 있을 때만 ' (2)'
 function batchEpubResultName(name, key, results){
-  const base=epubSpellFixName(String(name||'').replace(/[\\/:*?"<>|]/g,'_')).replace(/\.epub$/,'');
+  const full=epubSaveName(String(name||'').replace(/[\\/:*?"<>|]/g,'_'));
+  const base=full.replace(/\.epub$/i,''), ext=full.slice(base.length);
   const taken=new Set((results||[]).filter(r=>r.idx!==key).map(r=>r.name));
-  let out=base+'.epub', n=2;
-  while(taken.has(out)) out=`${base} (${n++}).epub`;
+  let out=full, n=2;
+  while(taken.has(out)) out=`${base} (${n++})${ext}`;
   return out;
 }
 
@@ -4293,7 +4337,8 @@ async function startBatch(onlyIdx, onlyEpubIdx){
       }catch(e){
         // 개별 EPUB 오류: 해당 항목만 실패 표시 후 계속
         if(item) item.className='batch-item error';
-        if(st) st.textContent=e?.message||'EPUB을 읽을 수 없어요';
+        // ★ Phase 44: 넣은 뒤 디스크에서 바뀐 파일(ZIP을 풀어 덮어쓴 경우)은 브라우저가 읽지 못함
+        if(st) st.textContent=e?.name==='NotReadableError'||e?.target?.error?.name==='NotReadableError'?'파일이 바뀌었어요 — 다시 넣어 주세요':(e?.message||'EPUB을 읽을 수 없어요');
         failedE.push(i);
       }
     }
@@ -4336,6 +4381,21 @@ function retryFailedBatch(){
 
 async function downloadBatchZip(){
   if(!B.results.length)return;
+  // ★ Phase 44: 고친 EPUB 1개는 저장 창으로 — 원본을 골라 덮어쓸 수 있게
+  if(B.results.length===1&&String(B.results[0].idx).startsWith('e')){
+    const r=await saveEpubBlob(B.results[0].blob, B.results[0].name);
+    if(r.status==='saved'){
+      // 원본을 덮어쓰면 처음 넣은 File은 더 읽을 수 없음 → 저장한 내용으로 바꿔 두어 다시 변환할 수 있게
+      const i=Number(String(B.results[0].idx).slice(1)), src=(B.epubFiles||[])[i];
+      if(src){
+        const list=[...B.epubFiles];
+        list[i]=new File([B.results[0].blob], src.name, {type:'application/epub+zip'});
+        _bStore.set({epubFiles:list});
+      }
+      Toast.success(escHtml(r.name)+' 파일로 저장했어요');
+    }
+    return;
+  }
   // ★ Phase 10: 단일 파일 다운로드도 Object URL 해제 (이전: 누수)
   if(B.results.length===1){const a=document.createElement('a');a.href=URL.createObjectURL(B.results[0].blob);a.download=B.results[0].name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);return;}
   const zip=new JSZip();
@@ -4549,6 +4609,7 @@ function resetEditEpub(){
   ['editSec','insertSec','editIllSec','insTocSec','insIllSec'].forEach(id=>setShown(document.getElementById(id),false));
   setShown(document.getElementById('editResetBar'),false);
   renderEditIllTags();
+  typeof clearEditResults==='function'&&clearEditResults();   // ★ Phase 44
   typeof resetDirectEditToc==='function'&&resetDirectEditToc();
   typeof clearEditEpubAudit==='function'&&clearEditEpubAudit();   // ★ EPUB 검수 카드
 }

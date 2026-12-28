@@ -2192,23 +2192,23 @@ async function main(){
     check('[검수카드] 맞춤법 단어 버튼 · 미리보기 문장 2개', gSp.entries.length === 1 && gSp.entries[0].text === '됬→됐 2' && gSp.entries[0].kind === 'word' && A('epubAuditDetail')(aSp, 'word', '됬→됐').lines.length === 2);
     const gMis = A('epubAuditGroups')(await audit({ docs: [ch(14), ch(16)], nav: [['14화', 'Text/c14.xhtml'], ['15화', 'Text/c16.xhtml']] }))[1];
     check('[검수카드] 제목 불일치 문구', gMis.entries.some(e => e.text === '목차 15화 · 본문 16화' && e.kind === 'mismatch'), JSON.stringify(gMis.entries));
-    check('[검수카드] 받는 파일 이름', A('epubSpellFixName')('작품 1-30 완결.EPUB') === '작품 1-30 완결_맞춤법.epub');
+    check('[저장이름] 원래 파일명 그대로 (대문자 확장자 포함)', A('epubSaveName')('작품 1-30 완결.EPUB') === '작품 1-30 완결.EPUB' && A('epubSaveName')('작품') === '작품.epub' && A('epubSaveName')('') === 'book.epub');
     const au = readRoot('epub-audit.js'), edJs = readRoot('edit.js'), uiJs = readRoot('ui-state.js'), cvJs = readRoot('convert.js'), hx = readRoot('index.html');
     check('[검수카드] 편집 탭 자리 — EPUB 불러오기 아래 · 직접 편집 위', /<div class="sec" id="epubAuditSec" hidden>[\s\S]*?<div id="epubAuditHost"[^>]*><\/div>[\s\S]*?<div class="sec" id="epubDirectEditSec" hidden>/.test(hx));
     check('[검수카드] EPUB을 넣으면 검수 시작 (기다리지 않음) · 이전 파일 결과 버림', /\n  runEditEpubAudit\(\);/.test(edJs) && /if\(seq!==_epubAuditSeq\) return;/.test(edJs) && /function clearEditEpubAudit\(\)/.test(edJs) && /clearEditEpubAudit\(\)/.test(cvJs));
     check('[검수카드] 이벤트 연결', /epubAuditWord:/.test(uiJs) && /epubAuditShow:/.test(uiJs) && /fixEditEpubSpelling:/.test(uiJs));
     check('[검수카드] 카드 마크업은 DOM API만 (innerHTML 0)', !/innerHTML/.test(au));
-    check('[검수카드] 받은 파일 Object URL 해제', /URL\.revokeObjectURL/.test(edJs.slice(edJs.indexOf('async function fixEditEpubSpelling'))));
+    check('[저장이름] 편집 탭 저장 3곳은 같은 경로 · 꼬리표 없음', (edJs.match(/_saveEditResult\(/g) || []).length === 4 && !/_편집\.epub|_목차수정|_삽화추가|_CSS추가|_맞춤법\.epub/.test(edJs + cvJs + au));
     // 33-3. 일괄 변환 — EPUB은 'EPUB 검수' 목록 → 변환하면 맞춤법 고친 EPUB (고칠 곳 없으면 결과에 넣지 않음)
     {
       const cvB = readRoot('convert.js'), coB = readRoot('core.js'), hB = readRoot('index.html'), uB = readRoot('ui-state.js');
       let BS = null, EN = null;
       try {
-        const cE = sandbox('convert.js', ['batchBottomStatus', 'batchEpubResultName'], { epubSpellFixName: A('epubSpellFixName') });
+        const cE = sandbox('convert.js', ['batchBottomStatus', 'batchEpubResultName'], { epubSaveName: A('epubSaveName') });
         BS = vm.runInContext('batchBottomStatus', cE); EN = vm.runInContext('batchEpubResultName', cE);
       } catch (x) { BS = null; }
       check('[일괄EPUB] 하단 바 — EPUB만 있어도 변환 가능 · 개수 합산', !!BS && eq(BS({ total: 0 }, 2), { text: 'EPUB 검수 2', tone: 'ok', btn: '2개 변환 시작' }) && BS({ total: 3, ready: 3 }, 2).text === '준비 3 · EPUB 검수 2' && BS({ total: 3, ready: 3 }, 2).btn === '5개 변환 시작' && eq(BS({ total: 0 }), { text: '파일 없음', tone: 'none', btn: '일괄 변환 시작' }), BS ? JSON.stringify(BS({ total: 0 }, 2)) : 'load');
-      check('[일괄EPUB] 결과 이름 — 원래이름_맞춤법.epub · 겹치면 (2)', !!EN && EN('작품.EPUB', 'e0', []) === '작품_맞춤법.epub' && EN('작품.epub', 'e1', [{ name: '작품_맞춤법.epub', idx: 'e0' }]) === '작품_맞춤법 (2).epub');
+      check('[일괄EPUB] 결과 이름 — 원래 파일명 그대로 · 결과끼리 겹칠 때만 (2)', !!EN && EN('작품.EPUB', 'e0', []) === '작품.EPUB' && EN('작품.epub', 'e1', [{ name: '작품.epub', idx: 0 }]) === '작품 (2).epub');
       check('[일괄EPUB] 드롭존이 EPUB도 받음 · 문구', /id="batchTxtIn" accept="\.txt,\.epub,/.test(hB) && /<div class="dz-text">TXT·EPUB 파일 여러 개 드래그하거나 클릭<\/div>/.test(hB));
       check('[일괄EPUB] 목록 자리 · 초기화 버튼', /<div id="batchEpubSec" hidden>[\s\S]*?<div id="batchEpubList"><\/div>/.test(hB) && /data-action="resetBatchEpub"/.test(hB) && /resetBatchEpub:/.test(uB));
       check('[일괄EPUB] 상태 초기값', /epubFiles:\[\], epubAudit:\{\}, failedEpubIdx:\[\]/.test(coB));
@@ -2279,6 +2279,53 @@ async function main(){
     check('[일괄맞춤법] 접힌 설정 줄에 켬/끔 표시', OI({ files: 2, covers: 1, split: true, spell: true }) === '표지 1/2 · 목차 자동(안 맞으면 간격 분할) · 이탤릭 켬 · 맞춤법 켬' && OI({ spell: false }).endsWith('맞춤법 끔'), OI({ files: 2, covers: 1, split: true, spell: true }));
   } catch (e) {
     check('[일괄맞춤법] 실행', false, String(e && e.stack || e).slice(0, 400));
+  }
+  // ── 35. 고친 EPUB 저장 — 원래 파일명 · 덮어쓰기 · 이어서 편집 (Phase 44) ──
+  try {
+    const mk = o => {
+      const log = [];
+      const win = o.picker ? { showSaveFilePicker: async opt => { log.push('pick:' + opt.suggestedName); if (o.picker !== 'ok' && o.picker !== 'writeFail') { const e = new Error('x'); e.name = o.picker; throw e; }
+        return { name: opt.suggestedName, createWritable: async () => { if (o.picker === 'writeFail') throw new Error('사용 중'); return { write: async b => log.push('write:' + b), close: async () => log.push('close') }; } }; } } : {};
+      const c = sandbox('convert.js', ['_streamSaveAvailable', 'saveEpubBlob'], { window: win, console: { warn() {} }, escHtml: x => x, setTimeout: f => f(),
+        navigator: { userActivation: { isActive: o.active !== false } }, Toast: { confirm: async () => { log.push('confirm'); return o.yes !== false; }, error: () => log.push('error') },
+        URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => log.push('revoke') }, document: { createElement: () => ({ click() { log.push('download:' + this.download); } }) } });
+      return vm.runInContext('saveEpubBlob', c)('B', '작품.epub').then(r => ({ r, log: log.join() }));
+    };
+    const a1 = await mk({ picker: 'ok' }), a2 = await mk({ picker: 'AbortError' }), a3 = await mk({}), a4 = await mk({ picker: 'writeFail' }), a5 = await mk({ picker: 'ok', active: false }), a6 = await mk({ picker: 'SecurityError' }), a7 = await mk({ picker: 'ok', active: false, yes: false });
+    check('[저장] 저장 창에 원래 파일명 → 고른 파일에 기록', a1.r.status === 'saved' && a1.log === 'pick:작품.epub,write:B,close', a1.log);
+    check('[저장] 취소하면 아무것도 저장하지 않음', a2.r.status === 'cancel' && a2.log === 'pick:작품.epub' && a7.r.status === 'cancel' && a7.log === 'confirm', a2.log);
+    check('[저장] 미지원 브라우저·저장 창 오류는 같은 이름으로 다운로드 (URL 해제)', a3.log === 'download:작품.epub,revoke' && a6.r.status === 'download' && a6.log === 'pick:작품.epub,download:작품.epub,revoke', a3.log);
+    check('[저장] 파일에 쓰지 못하면 내용을 잃지 않게 다운로드', a4.r.status === 'download' && a4.log === 'pick:작품.epub,error,download:작품.epub,revoke', a4.log);
+    check('[저장] 압축이 길어 클릭 효력이 끝나면 확인 뒤 저장 창', a5.r.status === 'saved' && a5.log === 'confirm,pick:작품.epub,write:B,close', a5.log);
+    // 이어서 편집
+    const mkE = () => {
+      const log = [], E = { epubZip: 'Z0' };
+      const c = sandbox('edit.js', ['_saveEditResult'], { _savedEditBlob: null, E, File: class { constructor(p, n) { this.name = n; } }, escHtml: x => x,
+        Toast: { confirm: async () => { log.push('confirm'); return c.yes; }, info() {}, success() {} }, saveEpubBlob: async (b, n) => { log.push('save:' + b); return { status: c.cancel ? 'cancel' : 'saved', name: n }; },
+        loadEpub: async f => { log.push('load:' + f.name); E.epubZip = 'Z' + log.length; }, _clearAppliedEditInputs: k => log.push('clear:' + k) });
+      c.yes = false;
+      return { c, E, log, save: vm.runInContext('_saveEditResult', c) };
+    };
+    const e1 = mkE(), rA = { blob: 'A', name: '작품.epub', base: 'Z0', kind: 'toc' }, rB = { blob: 'B', name: '작품.epub', base: 'Z0', kind: 'css' };
+    await e1.save(rA);
+    check('[저장] 저장한 EPUB을 다시 불러와 다음 편집의 기준으로 · 적용한 입력은 비움', e1.log.join() === 'save:A,load:작품.epub,clear:toc' && e1.E.epubZip !== 'Z0', e1.log.join());
+    await e1.save(rA);
+    check('[저장] 같은 결과를 다시 저장하면 묻지 않고 다시 불러오지도 않음', e1.log.join() === 'save:A,load:작품.epub,clear:toc,save:A', e1.log.join());
+    const okB = await e1.save(rB);
+    check('[저장] 앞서 저장한 편집이 빠진 결과로 덮어쓰기 전에 확인', okB === false && e1.log[e1.log.length - 1] === 'confirm', e1.log.join());
+    const e2 = mkE(); e2.c.cancel = true;
+    check('[저장] 저장을 취소하면 편집 중인 EPUB은 그대로', await e2.save(rA) === false && e2.E.epubZip === 'Z0' && e2.log.join() === 'save:A', e2.log.join());
+    const RS = vm.runInContext('rebuildSpine', sandbox('edit.js', ['rebuildSpine']));
+    const opf = '<package><manifest/><spine toc="toc1" page-progression-direction="ltr"><itemref idref="cov" linear="no"/><itemref idref="a"/><itemref idref="b"></itemref><itemref idref="c"/><itemref idref="nav"/></spine></package>';
+    const order = x => [...x.matchAll(/idref="([^"]+)"/g)].map(m => m[1]).join();
+    check('[저장] 목차 순서를 바꿔도 표지·목차 페이지는 제자리 · spine 속성 유지', order(RS(opf, ['c', 'a', 'b'])) === 'cov,c,a,b,nav' && /<spine toc="toc1" page-progression-direction="ltr">/.test(RS(opf, ['c', 'a', 'b'])) && /idref="cov" linear="no"/.test(RS(opf, ['c', 'a', 'b'])));
+    check('[저장] 순서를 안 바꾸면 읽기 순서 그대로 · 연결된 화가 없으면 null', order(RS(opf, ['a', 'b', 'c'])) === 'cov,a,b,c,nav' && RS(opf, ['x']) === null);
+    const edS = readRoot('edit.js');
+    check('[저장] 체크를 끈 화는 목차에서만 빠짐 (읽기 순서는 편집 목록 전체로)', /: _directEditTocItems  /.test(edS) && /rebuildSpine\(opfXml, spineIds\)/.test(edS));
+    check('[저장] 일괄: 원본을 덮어쓴 뒤 목록의 파일을 저장한 내용으로 교체', /list\[i\]=new File\(\[B\.results\[0\]\.blob\]/.test(readRoot('convert.js')) && /NotReadableError/.test(readRoot('convert.js')));
+    check('[저장] 다른 EPUB을 불러오면 이전 결과·다시 감지한 목차 폐기', /if\(!continued\) clearEditResults\(\);/.test(edS) && /\n  _eTocItems=\[\];/.test(edS));
+  } catch (e) {
+    check('[저장] 실행', false, String(e && e.stack || e).slice(0, 400));
   }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');
