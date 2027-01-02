@@ -1835,6 +1835,7 @@ async function startConvert(){
       },
       {label:'파일 크기',value:(outBytes/1024/1024).toFixed(1)+'MB'},
       {label:'소요 시간',value:elapsed+'초'},
+      ...(cleanOpts.spellFix?[{label:'맞춤법 고침',value:(cleanStats?.spell||0)+'곳'}]:[]),   // ★ Phase 56
     ]);
     // 미리보기/분리용 챕터 저장
     _previewChapters=chapters;
@@ -1946,6 +1947,11 @@ function _describeCleanStats(st, opts){
     else if(!st.wrapInfo) out.push('본문 정리: 고정 폭 줄바꿈이 감지되지 않아 줄바꿈 병합은 적용하지 않았어요.');
   }
   if(opts.symbols&&st.symbols) out.push(`본문 정리: 기호를 정리한 줄 ${st.symbols}줄.`);
+  // ★ Phase 56: 맞춤법 — 고친 수와 많이 고친 표기 5개
+  if(opts.spellFix){
+    const top=Object.entries(st.spellWords||{}).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([w,n])=>w+' '+n).join(' · ');
+    out.push(st.spell?`본문 정리: 맞춤법 ${st.spell.toLocaleString('ko-KR')}곳을 고쳤어요 (${top}).`:'본문 정리: 맞춤법을 고칠 곳이 없었어요.');
+  }
   return out;
 }
 

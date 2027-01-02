@@ -2557,6 +2557,22 @@ async function main(){
   } catch (e) {
     check('[Phase45] 실행', false, String(e && e.stack || e).slice(0, 500));
   }
+  // ── Phase 56 — TXT→EPUB 맞춤법: 기본 켜짐 · 변환 화면 스위치 · 결과 표시 ──
+  try {
+    const els = {}, mk = id => (els[id] = els[id] || { id, checked: id === 'optSpellFix', value: '', hidden: false });
+    const c = sandbox('settings.js', ['_CLEANUP_CHECKS', '_readCleanupSettings', '_applyCleanupSettings', '_syncSpellPanel', '_syncNoisePanel'].filter(n => n !== '_CLEANUP_CHECKS'),
+      { document: { getElementById: mk }, setShown: (e, on) => { e.hidden = !on; }, _CLEANUP_CHECKS: ['optHardWrap', 'optSpellFix'] });
+    const ap = vm.runInContext('_applyCleanupSettings', c), rd = vm.runInContext('_readCleanupSettings', c);
+    ap({ optSpellFix: false, optHardWrap: true });
+    check('[맞춤법 기본값] 예전 저장값의 꺼짐은 기본값이라 켜짐으로 · 다른 옵션은 그대로 · 두 스위치와 예외 칸 맞춤', els.optSpellFix.checked === true && els.optHardWrap.checked === true && els.convSpellFix.checked === true && els.optSpellPanel.hidden === false);
+    els.optSpellFix.checked = false; const saved = JSON.parse(JSON.stringify(rd())); els.optSpellFix.checked = true; ap(saved);
+    check('[맞춤법 기본값] 직접 끈 선택은 기억', els.optSpellFix.checked === false && els.convSpellFix.checked === false && els.optSpellPanel.hidden === true);
+    const DS = vm.runInContext('_describeCleanStats', sandbox('convert.js', ['_describeCleanStats']));
+    const on = DS({ spell: 1234, spellWords: { 'a→b': 1, '됬→됐': 1200, 'c→d': 33 } }, { spellFix: true });
+    check('[맞춤법 결과] 고친 수와 많이 고친 표기 · 없으면 없다고 · 끄면 표시 안 함', on.length === 1 && on[0] === '본문 정리: 맞춤법 1,234곳을 고쳤어요 (됬→됐 1200 · c→d 33 · a→b 1).' && /고칠 곳이 없/.test(DS({ spell: 0 }, { spellFix: true })[0]) && DS({ spell: 0 }, {}).length === 0, on.join());
+    const h = readRoot('index.html'), cv = readRoot('convert.js'), ui = readRoot('ui-state.js');
+    check('[맞춤법 화면] 기본 켜짐 · 변환 화면 스위치 · 결과 칸', /id="optSpellFix" data-input-action="saveCleanupSpell" checked/.test(h) && /id="convSpellFix" checked data-input-action="saveConvSpell"/.test(h) && /saveConvSpell: *\(el\)/.test(ui) && /label:'맞춤법 고침'/.test(cv));
+  } catch (e) { check('[맞춤법 기본값] 실행', false, String(e && e.stack || e).slice(0, 300)); }
   // ── Phase 55 — 책 정보 검색 (문피아 · 노벨피아 · 리디) ──
   try {
     const c = sandbox('cover-search.js', ['_BOOK_DESC_MAX', '_BOOK_SOURCE_ORDER', '_BOOK_TAG_SKIP', '_stripHtml', 'cleanBookDesc', 'parseGenres', 'bookTitleKey', 'parseMunpiaSearch', 'parseRidiSearch', 'parseNovelpiaSearch', 'parseNovelpiaDetail', 'parseKakaoSearch', 'parseKakaoDetail', 'parseNaverSearch', 'parseNaverDetail', 'sortBookItems', 'pickExactBook', 'planBookFields']);

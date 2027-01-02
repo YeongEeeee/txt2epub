@@ -883,6 +883,8 @@ function _spawnDropConfetti(container){
     // ★ Phase 13: 잡음 줄 제외 토글 — 저장 + 세부 항목 표시 전환
     saveCleanupNoise: () => { typeof saveExtraSettings==='function'&&saveExtraSettings(); typeof _syncNoisePanel==='function'&&_syncNoisePanel(); },
     saveCleanupSpell: () => { typeof saveExtraSettings==='function'&&saveExtraSettings(); typeof _syncSpellPanel==='function'&&_syncSpellPanel(); },
+    // ★ Phase 56: 변환 화면 맞춤법 스위치 → 설정 탭 #optSpellFix (값의 원본은 하나)
+    saveConvSpell: (el) => { const o=document.getElementById('optSpellFix'); if(o) o.checked=el?.checked===true; typeof saveExtraSettings==='function'&&saveExtraSettings(); typeof _syncSpellPanel==='function'&&_syncSpellPanel(); },
     // ★ Phase 43: 일괄 변환 맞춤법 토글 — 상태·선택 기억·접힌 설정 줄 요약
     saveBatchSpell: (el) => { typeof setBatchSpellFix==='function'&&setBatchSpellFix(el?.checked===true); },
     // ★ Phase 27: 변환 화면 폰트 선택 → #cssFont 반영
