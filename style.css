@@ -1057,6 +1057,7 @@ body.modal-open .page-tabs{
 /* ★ Phase 38: 한 화면 — 진행 막대는 변환이 시작된 항목에만 · '확인 필요만' 필터 · 한 줄 드롭존 · 접힌 설정 요약 */
 .batch-item:not(.running):not(.done):not(.error) .batch-prog{display:none}
 .batch-list-issues .batch-item:not([data-issue="1"]){display:none}
+.batch-list-pick .batch-item:not([data-book="pick"]){display:none}   /* ★ Phase 59: 책 정보를 직접 고를 것만 */
 .dz.dz-slim{padding:8px 12px}
 .dz.dz-slim .dz-icon,.dz.dz-slim .dz-sub{display:none}
 .dz.dz-slim .dz-text{margin-bottom:0}
@@ -1094,6 +1095,10 @@ body.modal-open .page-tabs{
 .batch-book{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:var(--fs-xs);color:var(--text2)}
 .batch-book-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .batch-book .batch-toc-btn{flex-shrink:0}
+.batch-book-author{font:inherit;font-size:var(--fs-xs);width:9em;min-height:24px;padding:0 6px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-xs)}   /* ★ Phase 60 */
+.batch-book.need-author{flex-wrap:wrap}
+.batch-book.need-author .batch-toc-btn{margin-left:0}
+.batch-book-author:focus{outline:none;border-color:var(--accent);box-shadow:var(--inp-focus-ring)}
 /* ★ Phase 37: 확인 패널 '확인할 줄' — 누를 수 있는 줄(button)과 정보만 있는 줄(div) */
 .batch-issue-sec{margin:8px 0;padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-xs)}
 .batch-issue-head{font-size:var(--fs-xs);font-weight:700;color:var(--text);margin-bottom:4px}

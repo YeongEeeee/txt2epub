@@ -482,6 +482,7 @@
         <!-- ★ Phase 57: 책 정보(작가·장르·소개) 한꺼번에 — 확실한 작품만 자동, 나머지는 직접 고르기 -->
         <button type="button" id="batchBookBtn" class="btn btn-ghost btn-sm" data-action="findBatchBookInfo" hidden>책 정보 찾기</button>
         <button type="button" id="batchBookPickBtn" class="btn btn-ghost btn-sm" data-action="pickBatchBooks" hidden>책 정보 직접 고르기</button>
+        <button type="button" id="batchBookOnlyBtn" class="btn btn-ghost btn-sm" data-action="toggleTxtPickOnly" aria-pressed="false" aria-controls="batchList" hidden>직접 고를 것만 보기</button>
       </span>
     </div>
     <div id="batchList"></div>
@@ -492,6 +493,7 @@
       <div class="u-row-wrap-6 u-mb-6">
         <button type="button" id="epubBookBtn" class="btn btn-ghost btn-sm" data-action="findEpubBookInfo" hidden>책 정보 찾기</button>
         <button type="button" id="epubBookPickBtn" class="btn btn-ghost btn-sm" data-action="pickEpubBooks" hidden>책 정보 직접 고르기</button>
+        <button type="button" id="epubBookOnlyBtn" class="btn btn-ghost btn-sm" data-action="toggleEpubPickOnly" aria-pressed="false" aria-controls="batchEpubList" hidden>직접 고를 것만 보기</button>
         <button type="button" id="epubBookSaveBtn" class="btn btn-blue btn-sm" data-action="saveEpubBookInfo" hidden>찾은 책 정보 저장</button>
       </div>
       <div id="batchEpubList"></div>
