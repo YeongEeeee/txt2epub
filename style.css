@@ -1057,6 +1057,7 @@ body.modal-open .page-tabs{
 /* ★ Phase 38: 한 화면 — 진행 막대는 변환이 시작된 항목에만 · '확인 필요만' 필터 · 한 줄 드롭존 · 접힌 설정 요약 */
 .batch-item:not(.running):not(.done):not(.error) .batch-prog{display:none}
 .batch-list-issues .batch-item:not([data-issue="1"]){display:none}
+.batch-list-pick .batch-item:not([data-book="pick"]){display:none}   /* ★ Phase 59: 책 정보를 직접 고를 것만 */
 .dz.dz-slim{padding:8px 12px}
 .dz.dz-slim .dz-icon,.dz.dz-slim .dz-sub{display:none}
 .dz.dz-slim .dz-text{margin-bottom:0}

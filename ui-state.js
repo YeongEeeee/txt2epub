@@ -1135,6 +1135,8 @@ function setupEventDelegate(){
     findEpubBookInfo: () => typeof findBatchBookInfo==='function'&&findBatchBookInfo('epub'),
     pickEpubBooks: () => typeof pickBatchBooks==='function'&&pickBatchBooks('epub'),
     pickEpubBook: (el) => typeof pickBatchBook==='function'&&pickBatchBook(parseInt(el.dataset.idx,10),'epub'),
+    toggleTxtPickOnly: () => typeof toggleBookPickOnly==='function'&&toggleBookPickOnly('txt'),   // ★ Phase 59
+    toggleEpubPickOnly: () => typeof toggleBookPickOnly==='function'&&toggleBookPickOnly('epub'),
     saveEpubBookInfo: () => typeof saveEpubBookInfo==='function'&&saveEpubBookInfo(),
     pickBatchBooks: () => typeof pickBatchBooks==='function'&&pickBatchBooks(),
     pickBatchBook: (el) => typeof pickBatchBook==='function'&&pickBatchBook(parseInt(el.dataset.idx,10)),

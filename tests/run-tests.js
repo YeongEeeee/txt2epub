@@ -2583,6 +2583,23 @@ async function main(){
   } catch (e) {
     check('[Phase45] 실행', false, String(e && e.stack || e).slice(0, 500));
   }
+  // ── Phase 59 — '직접 고르기'만 모아보기 ──
+  try {
+    const els = {}, mk = id => (els[id] = els[id] || { id, hidden: false, textContent: '', attrs: {}, cls: new Set(), dataset: {}, setAttribute(k, v) { this.attrs[k] = v; }, classList: { toggle: (c, on) => on ? els[id].cls.add(c) : els[id].cls.delete(c) } });
+    const own = st => ({ book: { state: st } }), B = { txtFiles: [], meta: {}, epubFiles: [1, 2, 3], epubMeta: { 0: own('ok'), 1: own('pick'), 2: own('none') } };
+    const src = readRoot('convert.js'), c = { B, document: { getElementById: mk }, setShown: (e, on) => { if (e) e.hidden = !on; }, _batchBookRun: null }; vm.createContext(c);
+    const cut = (a, b) => { const i = src.indexOf(a); return i < 0 ? '' : src.slice(i, src.indexOf(b, i) + b.length); };
+    vm.runInContext([cut('const _BOOK_LISTS={', '\n};'), cut('function _bookOwns(', '\n'), cut('function batchBookCounts(', '\n}\n'), cut('const _bookPickOnly=', '\n'), cut('function _setBookPickOnly(', '\n}\n'), cut('function toggleBookPickOnly(', '\n'), cut('function _renderBatchBookButtons(', '\n}\n')].join('\n'), c);
+    const R = () => vm.runInContext('_renderBatchBookButtons()', c), T = () => vm.runInContext("toggleBookPickOnly('epub')", c);
+    R(); const b = mk('epubBookOnlyBtn'), list = mk('batchEpubList');
+    const s0 = [b.hidden, b.textContent, list.cls.size].join();
+    T(); const s1 = [b.textContent, b.attrs['aria-pressed'], list.cls.has('batch-list-pick'), mk('batchList').cls.size].join();
+    B.epubMeta[1] = own('ok'); R(); const s2 = list.cls.has('batch-list-pick');
+    B.epubMeta[2] = own('ok'); R(); const s3 = [b.hidden, list.cls.size].join();
+    check('[모아보기] 직접 고를 것만 보기 ↔ 모두 보기 · 다른 목록은 그대로 · 모두 고르면 저절로 풀림', s0 === 'false,직접 고를 2개만 보기,0' && s1 === '모두 보기,true,true,0' && s2 === true && s3 === 'true,0', [s0, s1, s2, s3].join(' / '));
+    const h = readRoot('index.html'), ui = readRoot('ui-state.js'), css = readRoot('style.css');
+    check('[모아보기] 단추 둘 · 위임 · 줄 표시 · 숨김 규칙', /id="batchBookOnlyBtn"[^>]*data-action="toggleTxtPickOnly" aria-pressed="false" aria-controls="batchList" hidden/.test(h) && /id="epubBookOnlyBtn"[^>]*data-action="toggleEpubPickOnly" aria-pressed="false" aria-controls="batchEpubList" hidden/.test(h) && /toggleTxtPickOnly: \(\)/.test(ui) && /toggleEpubPickOnly: \(\)/.test(ui) && /item\.dataset\.book=/.test(src) && /\.batch-list-pick \.batch-item:not\(\[data-book="pick"\]\)\{display:none\}/.test(css));
+  } catch (e) { check('[모아보기] 실행', false, String(e && e.stack || e).slice(0, 300)); }
   // ── Phase 57 — 일괄 변환 책 정보 한꺼번에 찾기 · 검색어에서 회차·권수 제거 ──
   try {
     const CT = vm.runInContext('cleanBatchTitle', sandbox('convert.js', ['cleanBatchTitle']));

@@ -4038,8 +4038,8 @@ window.setBatchBookInfo=async function(item, loading){
 //   own.book: {state, source, author(자동으로 넣은 작가)} · own.cur: EPUB에 이미 있는 값(비어 있는 칸만 채움)
 //     state: busy · ok 찾음 · pick 애매 · none 없음 · error 응답 없음 · (EPUB) saved 저장됨 · full 이미 있음 · bad 읽기 실패
 const _BOOK_LISTS={
-  txt:{files:()=>B.txtFiles||[], key:'meta', row:'bbook_', find:'batchBookBtn', pick:'batchBookPickBtn'},
-  epub:{files:()=>B.epubFiles||[], key:'epubMeta', row:'bebook_', find:'epubBookBtn', pick:'epubBookPickBtn', save:'epubBookSaveBtn'},
+  txt:{files:()=>B.txtFiles||[], key:'meta', item:'bi_', row:'bbook_', list:'batchList', only:'batchBookOnlyBtn', find:'batchBookBtn', pick:'batchBookPickBtn'},
+  epub:{files:()=>B.epubFiles||[], key:'epubMeta', item:'be_', row:'bebook_', list:'batchEpubList', only:'epubBookOnlyBtn', find:'epubBookBtn', pick:'epubBookPickBtn', save:'epubBookSaveBtn'},
 };
 function _bookOwns(kind){ const k=_BOOK_LISTS[kind], m=B[k.key]||{}; return k.files().map((_,i)=>m[i]); }
 function _bookTitleOf(kind, i){
@@ -4084,10 +4084,18 @@ function _renderBatchBook(i, kind='txt'){
   const own=(B[k.key]||{})[i]||{}, line=batchBookLine(own), st=own.book?.state;
   setShown(box, !!line);
   box.dataset.state=st||'';
+  const item=document.getElementById(k.item+i); if(item) item.dataset.book=st==='pick'||st==='none'?'pick':'';   // ★ Phase 59: 모아보기
   const t=box.querySelector('.batch-book-text'), b=box.querySelector('button');
   if(t){ t.textContent=line; t.title=st==='ok'||st==='saved'?own.desc||'':''; }
   if(b){ b.textContent=st==='ok'?'바꾸기':'직접 고르기'; setShown(b, !!st&&!['busy','saved','full','bad'].includes(st)); }
 }
+// ★ Phase 59: 직접 고를 것만 모아보기 — 고르면 목록에서 빠지고, 모두 고르면 저절로 풀림
+const _bookPickOnly={txt:false, epub:false};
+function _setBookPickOnly(kind, on){
+  _bookPickOnly[kind]=!!on;
+  document.getElementById(_BOOK_LISTS[kind].list)?.classList.toggle('batch-list-pick', !!on);
+}
+function toggleBookPickOnly(kind){ _setBookPickOnly(kind, !_bookPickOnly[kind]); _renderBatchBookButtons(); }
 let _batchBookRun=null;   // 찾는 중이면 {kind, stop, done, total}
 function _renderBatchBookButtons(){
   for(const kind in _BOOK_LISTS){
@@ -4099,6 +4107,10 @@ function _renderBatchBookButtons(){
     setShown(a, !!r||c.auto.length>0);
     setShown(p, !r&&c.pick.length>0);
     setShown(s, !r&&c.ok.length>0);
+    const o=document.getElementById(k.only);
+    if(!c.pick.length&&_bookPickOnly[kind]) _setBookPickOnly(kind, false);
+    if(o){ o.textContent=_bookPickOnly[kind]?'모두 보기':`직접 고를 ${c.pick.length}개만 보기`; o.setAttribute('aria-pressed', String(_bookPickOnly[kind])); }
+    setShown(o, c.pick.length>0);
   }
 }
 async function findBatchBookInfo(kind='txt'){
