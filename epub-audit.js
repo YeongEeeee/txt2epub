@@ -9,7 +9,7 @@
 //   JSZip
 // 내보내는 심볼:
 //   readEpubModel, auditEpubModel, auditEpubZip, findBrokenChars
-//   readOpfBook, writeOpfBook, readEpubBook, addEpubBook (Phase 58)
+//   readOpfBook, writeOpfBook, readEpubBook, addEpubBook (Phase 58), isGenreMark (Phase 69), isSaleTag (Phase 70)
 //   fixSpellingXhtml, fixEpubSpelling, epubAuditSummary, epubSaveName, epubAuditOptions
 //   epubAuditGroups, epubAuditDetail, renderEpubAuditCard, showEpubAuditWord, showEpubAuditDetail
 //
@@ -411,26 +411,43 @@ async function _audCopyZip(zip, changed){
 // ── ★ Phase 58: EPUB 책 정보 (OPF의 작가·장르·소개) — 비어 있는 칸만 채움 ──
 // 작가가 아닌 값 — 변환기가 넣는 '작자 미상'·'Unknown', 파일명 꼬리표에서 온 '19금'
 const _AUD_NO_AUTHOR_RX=/^(?:(?:작자|작가|저자)\s*미상|미상|unknown(?:\s*author)?|알\s*수\s*없음|anonymous|none|null|n\/a|author|작가|공금|합본|텍본|번역|\d+금|(?:무협|선협|고수위)?소설)$/i;
+// ★ Phase 69: 장르 칸에 적힌 배포자·소장 표시('@thing' · 'ꕥ' · '공금ⓗ' · '👻미완') — 장르가 아니므로 빈 칸으로 봄
+//   기호·숫자·자음만 쓴 것을 걷어 내면 남는 글자가 없거나 영문 한 자뿐이거나, 정해 둔 표시일 때만 (모르는 낱말은 장르로 남김)
+const _GENRE_MARK_RX=/^(?:thing|made|myebook|완결?|완본|미완|연재중?|수정중|합본|텍본|번역|금)$/i;
+function isGenreMark(g){
+  const t=String(g??'').normalize('NFC').replace(/[\u200B-\u200F\u2060\uFEFF]/g,'').trim();
+  if(/^@/.test(t)||/공금|갠소|개인\s*소장|공유\s*금지/.test(t)) return true;
+  const w=t.replace(/[^가-힣a-z\u3400-\u9FFF\u3040-\u30FF]/gi,'');   // 'ꕥ'도 유니코드로는 글자라 \p{L}은 쓰지 않음
+  return (w.length<2&&!/[가-힣]/.test(w))||_GENRE_MARK_RX.test(w);
+}
+// ★ Phase 70: 서점의 판매용 태그 — '리다무' · '대여' · '2만원초과' · '2020년대_출간' ('작가'는 작가가 주인공인 소재라 장르로 둠)
+const _SALE_TAG_RX=/^(?:리다무|(?:전권|단권)?대여|이벤트중?|신작오픈|ridionly|전체화수|\d{4}년대?출간|기다리면무료.*|(?:별점|평점|리뷰)\d.*|\d+%할인|(?:\d[\d,]*[만천]?원?[~-])?\d[\d,]*[만천]?원(?:이하|이상|초과|미만)?)$/i;
+function isSaleTag(g){ return _SALE_TAG_RX.test(String(g??'').normalize('NFC').replace(/[\s_]/g,'')); }
 function _opfTagRx(tag, flags){ return new RegExp('<dc:'+tag+'\\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*?)(?:\\/>|>([\\s\\S]*?)<\\/dc:'+tag+'>)[ \\t]*\\n?', flags||'g'); }
 function _opfMeta(opf){ return String(opf||'').match(/(<((?:\w+:)?)metadata\b[^>]*>)([\s\S]*?)(<\/\2metadata>)/); }
 function readOpfBook(opf){
   const body=_opfMeta(opf)?.[3]||'';
   const vals=tag=>[...body.matchAll(_opfTagRx(tag))].map(m=>_audDecode(String(m[2]||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1')).trim()).filter(Boolean);
-  return {author:vals('creator').filter(a=>!_AUD_NO_AUTHOR_RX.test(a)).join(', '), genres:vals('subject'), desc:vals('description').join('\n')};
+  const subs=vals('subject');
+  return {...(subs.some(isSaleTag)?{sale:true}:{}), author:vals('creator').filter(a=>!_AUD_NO_AUTHOR_RX.test(a)).join(', '), genres:subs.filter(g=>!isGenreMark(g)&&!isSaleTag(g)), desc:vals('description').join('\n')};
 }
-// → {opf, added:['author'|'genres'|'desc']} · 이미 있는 값은 바꾸지 않음
+// → {opf, added:['author'|'genres'|'desc'|'sale']} · 이미 있는 값은 바꾸지 않음 (판매용 태그만 지움 — 'sale')
 function writeOpfBook(opf, info){
   const m=_opfMeta(opf), cur=readOpfBook(opf), added=[];
   if(!m) return {opf, added};
   let body=m[3];
   const esc=t=>_audEscape(String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,''));
-  const put=(tag, list)=>{
-    // 빈 태그(작자 미상 포함)는 지우고 새로 — 지운 creator를 가리키던 file-as·role도 함께
+  // 지운 태그를 가리키던 메타(file-as·role)도 함께
+  const drop=(tag, pick)=>{
     const ids=[];
-    body=body.replace(_opfTagRx(tag), (x,a)=>{ const id=_audAttr(a,'id'); if(id) ids.push(id); return ''; });
+    body=body.replace(_opfTagRx(tag), (x,a,v)=>{ if(!pick(_audDecode(String(v||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1')).trim())) return x; const id=_audAttr(a,'id'); if(id) ids.push(id); return ''; });
     for(const id of ids) body=body.replace(/<((?:\w+:)?)meta\b[^>]*?(?:\/>|>[\s\S]*?<\/\1meta>)[ \t]*\n?/g, x=>_audAttr(x,'refines')==='#'+id?'':x);
+  };
+  const put=(tag, list)=>{
+    drop(tag, ()=>true);   // 빈 태그(작자 미상 포함)는 지우고 새로
     body=body.replace(/\s*$/,'\n')+list.map(v=>`<dc:${tag}>${esc(v)}</dc:${tag}>\n`).join('');
   };
+  if(cur.sale){ drop('subject', isSaleTag); added.push('sale'); }
   if(!cur.author&&info?.author){ put('creator',[info.author]); added.push('author'); }
   if(!cur.genres.length&&info?.genres?.length){ put('subject',info.genres); added.push('genres'); }
   if(!cur.desc&&info?.desc){ put('description',[info.desc]); added.push('desc'); }

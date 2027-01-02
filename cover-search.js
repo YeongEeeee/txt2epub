@@ -82,7 +82,7 @@ function parseGenres(v){
   for(const g of list){
     const t=String(g??'').replace(/^#/,'').replace(/\s+/g,' ').trim();
     const k=t.replace(/\s/g,'').toLowerCase();
-    if(!k||seen.has(k)) continue;
+    if(!k||seen.has(k)||(typeof isSaleTag==='function'&&isSaleTag(t))) continue;   // ★ Phase 70: 판매용 태그는 장르가 아님
     seen.add(k); out.push(t);
   }
   return out.slice(0,20);
@@ -867,6 +867,16 @@ function findBookMemo(map, title, author, now=Date.now()){
   if(a) for(const [k,v] of map) if(v.info&&k.startsWith(t+'|')&&bookTitleKey(v.info.author)===a) return v;
   return own&&now-own.at<BOOK_MEMO_RETRY_MS?own:null;
 }
+// ★ Phase 69: 전에 기억한 장르에 배포자 표시('@thing')가 섞여 있으면 걷어 냄 — EPUB에서 가져온 장르가 표시뿐이면 null(다시 찾음)
+function cleanBookMemo(v){
+  const k=v?.cur?'cur':v?.info?'info':'', g=v?.[k]?.genres;
+  if(!Array.isArray(g)||typeof isGenreMark!=='function') return v;
+  const isSale=x=>typeof isSaleTag==='function'&&isSaleTag(x);
+  const real=g.filter(x=>!isGenreMark(x)&&!isSale(x));
+  if(real.length===g.length) return v;
+  if(k==='info'&&!real.length&&v.info.source==='EPUB') return null;
+  return {...v, [k]:{...v[k], genres:real, ...(k==='cur'&&g.some(isSale)?{sale:true}:{})}};   // sale: 파일에는 아직 남아 있음
+}
 const _BOOK_DB='novelepub_books', _BOOK_STORE='books';
 let _bookDb=null, _bookMemoP=null;
 function _openBookDb(){
@@ -886,7 +896,7 @@ function _bookMemo(){
       const db=await _openBookDb();
       await new Promise((res,rej)=>{
         const rq=db.transaction(_BOOK_STORE).objectStore(_BOOK_STORE).openCursor();
-        rq.onsuccess=()=>{ const c=rq.result; if(!c) return res(); map.set(c.key,c.value); c.continue(); };
+        rq.onsuccess=()=>{ const c=rq.result; if(!c) return res(); const v=cleanBookMemo(c.value); if(v) map.set(c.key,v); c.continue(); };
         rq.onerror=()=>rej(rq.error);
       });
     }catch(e){ console.warn('[bookMemo] 읽기', e?.message); }
@@ -911,7 +921,7 @@ async function putBookMemo(title, author, {info, state, ext}={}){
 async function getBookFileMemo(path, file){ return (await _bookMemo()).get(bookFileKey(path, file))?.cur||null; }
 async function putBookFileMemo(path, file, cur){
   const map=await _bookMemo(), key=bookFileKey(path, file), old=[...map.keys()].filter(k=>k.startsWith(`f:${path}|`)&&k!==key);
-  const rec={cur:{author:cur.author||'', genres:cur.genres||[], desc:cur.desc?'있음':''}};   // 비었는지만 알면 됨
+  const rec={cur:{author:cur.author||'', genres:cur.genres||[], desc:cur.desc?'있음':'', ...(cur.sale?{sale:true}:{})}};   // 비었는지만 알면 됨
   old.forEach(k=>map.delete(k)); map.set(key,rec);
   await _bookWrite(st=>{ old.forEach(k=>st.delete(k)); st.put(rec,key); });
 }

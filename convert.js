@@ -4056,7 +4056,7 @@ function mergeBatchBook(own, curAuthor, info){
   out.book={state:'ok', source:info.source||'', author:auto};
   const blank=own.cur?!own.cur.author:!curAuthor||curAuthor===auto;
   if(info.author&&blank) out.author=out.book.author=info.author;
-  if(own.cur&&!out.author&&!out.genres.length&&!out.desc) out.book.state='same';   // ★ Phase 62: 더 채울 것이 없음
+  if(own.cur&&!own.cur.sale&&!out.author&&!out.genres.length&&!out.desc) out.book.state='same';   // ★ Phase 62: 더 채울 것이 없음
   return out;
 }
 function batchBookLine(own){
@@ -4186,7 +4186,7 @@ async function findBatchBookInfo(kind='txt'){
   if(_batchRunning){ Toast.info('변환이 끝난 뒤 찾아 주세요.'); return; }
   const k=_BOOK_LISTS[kind], files=k.files(), same=()=>k.files()===files, todo=batchBookCounts(_bookOwns(kind)).auto;
   if(!todo.length||typeof lookupBook!=='function') return;
-  const run=_batchBookRun={kind, stop:false, done:0, total:todo.length}, n={ok:0, name:0, pick:0, none:0, error:0, full:0, bad:0, memo:0};
+  const run=_batchBookRun={kind, stop:false, done:0, total:todo.length}, n={ok:0, clean:0, name:0, pick:0, none:0, error:0, full:0, bad:0, memo:0};
   _renderBatchBookButtons();
   let dead=0;   // 모든 사이트가 잇따라 응답하지 않으면 그만둠
   const work=async()=>{
@@ -4199,7 +4199,7 @@ async function findBatchBookInfo(kind='txt'){
           const cur=await _epubBookCur(files[i], _bookTitleOf(kind, i).searchTitle);
           if(!same()) return;
           _setBatchOwn(i, {...(B.epubMeta||{})[i], cur}, kind);
-          if(cur.author&&cur.genres.length&&cur.desc) r={state:'full'};
+          if(cur.author&&cur.genres.length&&cur.desc) r=cur.sale?{state:'clean', hit:{source:'판매용 태그 빼기'}}:{state:'full'};   // ★ Phase 70
         }catch(e){ console.warn('[findBatchBookInfo] EPUB 읽기', files[i]?.name, e?.message); r={state:'bad'}; }
       }
       if(!r){
@@ -4223,7 +4223,7 @@ async function findBatchBookInfo(kind='txt'){
   try{ await Promise.all([work(), work()]); }   // 두 파일씩 — 사이트마다 동시 요청 2개까지
   finally{ _batchBookRun=null; _renderBatchBookButtons(); }
   if(!same()) return;
-  const txt=[n.ok?`${n.ok}개를 찾았어요`:'', n.name?`${n.name}개는 파일명의 작가만 넣었어요`:'', n.full?`${n.full}개는 이미 있어요`:'', n.pick+n.none?`${n.pick+n.none}개는 직접 골라 주세요`:'', n.error?`${n.error}개는 사이트 응답이 없었어요`:'', n.bad?`${n.bad}개는 읽지 못했어요`:''].filter(Boolean).join(' · ');
+  const txt=[n.ok?`${n.ok}개를 찾았어요`:'', n.name?`${n.name}개는 파일명의 작가만 넣었어요`:'', n.full?`${n.full}개는 이미 있어요`:'', n.clean?`${n.clean}개는 저장하면 장르에서 판매용 태그만 빠져요`:'', n.pick+n.none?`${n.pick+n.none}개는 직접 골라 주세요`:'', n.error?`${n.error}개는 사이트 응답이 없었어요`:'', n.bad?`${n.bad}개는 읽지 못했어요`:''].filter(Boolean).join(' · ');
   if(run.dead) Toast.warn('사이트가 계속 응답하지 않아 멈췄어요. 잠시 뒤 다시 누르면 이어서 찾아요.', 6000);
   const extNote=typeof bookExtNotice==='function'?bookExtNotice():'';   // ★ Phase 66
   if(extNote) Toast.info(extNote, 8000);
@@ -4670,7 +4670,7 @@ async function startBatch(onlyIdx, onlyEpubIdx, opts={}){
           // ★ Phase 58: 찾은 책 정보 — 비어 있는 작가·장르·소개만
           const own=(B.epubMeta||{})[i], hasBook=own?.book?.state==='ok';
           const r=await pool.run(f, {...fixOpts, info:hasBook?{author:own.author||'', genres:own.genres, desc:own.desc}:null});
-          const did=[r.count?'맞춤법 '+r.count+'곳 고침':'', r.added.length?'책 정보 추가':''].filter(Boolean).join(' · ');
+          const did=[r.count?'맞춤법 '+r.count+'곳 고침':'', r.added.some(x=>x!=='sale')?'책 정보 추가':'', r.added.includes('sale')?'판매용 태그 뺌':''].filter(Boolean).join(' · ');
           if(did){
             // Worker의 XML 검사는 간이 검사 — 새로 쓴 패키지 문서는 브라우저 검사기로 한 번 더
             const opfErr=r.opf?_xmlParseErrorDefault(r.opf):'패키지 문서 없음';
@@ -4681,7 +4681,7 @@ async function startBatch(onlyIdx, onlyEpubIdx, opts={}){
               if((B.epubFiles||[])[i]===f){ const list=[...B.epubFiles]; list[i]=saved; _bStore.set({epubFiles:list}); }
               folderSaved++; folderSpell+=r.count;
               // ★ Phase 62: 저장한 파일은 수정 시각이 바뀌므로 책 정보 기록도 새로
-              if(own?.cur) putBookFileMemo(epubFolderEntry(saved)?.path||saved.name, saved, hasBook?{author:own.cur.author||own.author, genres:own.cur.genres.length?own.cur.genres:own.genres, desc:own.cur.desc||own.desc}:own.cur);
+              if(own?.cur) putBookFileMemo(epubFolderEntry(saved)?.path||saved.name, saved, hasBook?{author:own.cur.author||own.author, genres:own.cur.genres.length?own.cur.genres:own.genres, desc:own.cur.desc||own.desc}:{...own.cur, sale:false});
               if(hasBook) _setBatchOwn(i, {...own, book:{...own.book, state:'saved'}}, 'epub');
               if(st) st.textContent='원본에 저장 · '+did;
               const au=(B.epubAudit||{})[i];

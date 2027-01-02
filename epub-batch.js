@@ -23,7 +23,7 @@ async function computeEpubFix(file, opts={}){
   const bytes=await file.arrayBuffer();
   const src=await JSZip.loadAsync(bytes);
   const r=opts.bookOnly?{zip:src, count:0}:await fixEpubSpelling(src,{skip:opts.skip||[]});
-  const bk=opts.info?await addEpubBook(r.zip, opts.info, !opts.bookOnly):{zip:r.zip, added:[]};
+  const bk=await addEpubBook(r.zip, opts.info||{}, !opts.bookOnly);   // ★ Phase 70: 찾은 정보가 없어도 판매용 태그는 지움
   if(!r.count&&!bk.added.length) return {count:0, added:[], blob:null, problems:[], bytes, opf:''};
   const blob=await bk.zip.generateAsync({type:'blob',mimeType:'application/epub+zip',compression:'DEFLATE',compressionOptions:{level:opts.level||6}});
   const problems=await checkEpubResult(blob, src, new Uint8Array(bytes.slice(0,128)));

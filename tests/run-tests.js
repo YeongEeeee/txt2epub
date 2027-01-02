@@ -2664,6 +2664,33 @@ async function main(){
       const w = blanks.map(b => WO(opf(b), info));
       check('[EPUB책정보] 없음·작자 미상·Unknown·빈 태그는 빈 칸으로 보고 채움 · 특수문자 안전 · 태그는 하나씩',
         blanks.every(b => RO(opf(b)).author === '') && w.every(x => { const r = RO(x.opf); return x.added.join() === 'author,genres,desc' && r.author === '새<작가>' && r.genres.join() === '판타지,R&B' && r.desc === info.desc && (x.opf.match(/<dc:creator/g) || []).length === 1 && (x.opf.match(/<dc:description/g) || []).length === 1 && !/Unknown|미상/.test(x.opf) && /<dc:title>책</.test(x.opf); }), w.map(x => x.opf).join('\n').slice(0, 900));
+      // ★ Phase 69: 장르 칸의 배포자 표시
+      {
+        const marks = ['@thing', '\u200b@thing', 'thing', '@JL̆̈', 'ꕥ', 'ꕥ미완', '🐬', '👻미완', '🐈\u200d⬛', '୨୧', '꒰ °J ꒱', 'made', '공금🅗', '공금ⓗ개인소장', '공유금지ⓗ개인소장', '- My Ebook', '19', '19금', 'r15', '수정중', 'ꕥㅌㅂㅍ', '(∩^o^)⊃━☆'];
+        const real = ['로판', '로맨스소설', 'RomanticFantasy', 'Romance', '여공남수', '영지', 'BL', 'GL', 'SF', 'TS', '무협 판타지', '로맨스판타지,19세미만구독불가', '#판타지물#서양풍', '완벽남', '금단의 관계', '먼치킨', '펫'];
+        const sub = l => l.map(g => `<dc:subject>${g}</dc:subject>`).join(''), gen = l => RO(opf(sub(l))).genres;
+        const badM = marks.filter(t => gen([t]).length), badR = real.filter(t => gen([t]).length !== 1);
+        check('[EPUB책정보] 장르 칸의 배포자 표시(@thing · ꕥ · 공금ⓗ …)는 빈 칸으로 · 진짜 장르는 그대로', !badM.length && !badR.length, JSON.stringify([badM, badR]));
+        const a = WO(opf(sub(['@thing', 'ꕥ'])), info), b = WO(opf(sub(['@thing'])), { author: '가', genres: [], desc: '' }), d = WO(opf(sub(['@thing', '무협'])), info);
+        check('[EPUB책정보] 표시를 찾은 장르로 바꿈 · 찾은 장르가 없으면 그대로 둠 · 진짜 장르가 함께 있으면 바꾸지 않음', RO(a.opf).genres.join() === '판타지,R&B' && !/@thing|ꕥ/.test(a.opf) && b.opf.includes('<dc:subject>@thing</dc:subject>') && !b.added.includes('genres') && d.opf.includes('<dc:subject>무협</dc:subject>') && !d.added.includes('genres'), [a.opf, b.opf, d.opf].join('\n').slice(0, 900));
+        const x = sandbox('cover-search.js', ['cleanBookMemo'], { isGenreMark: G('isGenreMark') }), CM = vm.runInContext('cleanBookMemo', x), J = JSON.stringify;
+        const m = [{ cur: { author: '가', genres: ['@thing'], desc: '있음' } }, { info: { source: 'EPUB', author: '가', genres: ['ꕥ'], desc: 'd' } }, { info: { source: '리디', author: '가', genres: ['무협'], desc: 'd' }, at: 1 }, { info: { source: '직접 입력', author: '가', genres: [], desc: '' } }, { state: 'none', at: 1 }].map(v => CM(v));
+        check('[책정보 저장] 기억해 둔 배포자 표시도 빈 칸으로 · EPUB에서 온 표시뿐인 기록은 버리고 다시 찾음 · 나머지 기록은 그대로', J(m) === J([{ cur: { author: '가', genres: [], desc: '있음' } }, null, { info: { source: '리디', author: '가', genres: ['무협'], desc: 'd' }, at: 1 }, { info: { source: '직접 입력', author: '가', genres: [], desc: '' } }, { state: 'none', at: 1 }]), J(m));
+      }
+      // ★ Phase 70: 판매용 태그
+      {
+        const sale = ['리다무', '대여', '전권대여', '이벤트중', '신작오픈', 'RIDI_ONLY', '전체화수', '2020년대_출간', '2010년대_출간', '기다리면무료', '기다리면무료_로판', '2만원초과', '1만원~2만원', '5000~1만원', '3000원이하', '15000~20000원', '평점4점이상', '10%할인'];
+        const real = ['작가', '작가물', '6성가챠', '1차세계대전', '3인칭시점', '경영', '운명', '회사원', '만원 지하철', '로또', '투자', '무료함', '소유욕/독점욕/질투'];
+        const ST = G('isSaleTag'), sub = l => l.map((g, i) => `<dc:subject id="s${i}">${g}</dc:subject><meta refines="#s${i}" property="term">x</meta>`).join('');
+        const badS = sale.filter(t => !ST(t)), badR = real.filter(t => ST(t));
+        check('[책정보] 판매용 태그(리다무 · 대여 · 가격 · 출간 연대)만 가려냄 · 장르는 그대로', !badS.length && !badR.length, JSON.stringify([badS, badR]));
+        const full = opf('<dc:creator>912</dc:creator><dc:description>글</dc:description>' + sub(['무협', '리다무', '퓨전', '2만원초과'])), r0 = RO(full), w1 = WO(full, {}), w2 = WO(w1.opf, {});
+        check('[EPUB책정보] 저장할 때 판매용 태그만 지움(가리키던 메타도) · 작가·소개·진짜 장르는 그대로 · 다시 저장하면 바뀌지 않음', r0.sale === true && r0.genres.join() === '무협,퓨전' && w1.added.join() === 'sale' && !/리다무|2만원|#s1"|#s3"/.test(w1.opf) && /#s0"/.test(w1.opf) && RO(w1.opf).author === '912' && RO(w1.opf).desc === '글' && !RO(w1.opf).sale && !w2.added.length && w2.opf === w1.opf, w1.opf);
+        const pg = vm.runInContext('parseGenres', sandbox('cover-search.js', ['parseGenres'], { isSaleTag: ST }));
+        const cm = vm.runInContext('cleanBookMemo', sandbox('cover-search.js', ['cleanBookMemo'], { isGenreMark: G('isGenreMark'), isSaleTag: ST }));
+        const mc = sandbox('convert.js', ['mergeBatchBook']), MB = vm.runInContext('mergeBatchBook', mc), cur = { author: '가', genres: ['무협'], desc: '글' };
+        check('[책정보] 찾은 장르·기억해 둔 기록에서도 뺌 · 태그만 남은 책도 저장 대상', pg(['무협', '리다무', '대여', '작가']).join() === '무협,작가' && JSON.stringify(cm({ cur: { author: '가', genres: ['무협', '리다무'], desc: '있음' } })) === JSON.stringify({ cur: { author: '가', genres: ['무협'], desc: '있음', sale: true } }) && MB({ cur: { ...cur, sale: true } }, '', { source: '판매용 태그 빼기' }).book.state === 'ok' && MB({ cur }, '', { source: 'x' }).book.state === 'same' && /cur\.sale\?\{state:'clean'/.test(readRoot('convert.js')) && /addEpubBook\(r\.zip, opts\.info\|\|\{\}/.test(readRoot('epub-batch.js')));
+      }
       const kept = opf('<dc:creator opf:role="aut">원래 작가</dc:creator><dc:subject>무협</dc:subject>'), k = WO(kept, info);
       check('[EPUB책정보] 이미 있는 값은 그대로 · 모두 있으면 바꾸지 않음', k.added.join() === 'desc' && k.opf.includes('<dc:creator opf:role="aut">원래 작가</dc:creator>') && RO(k.opf).genres.join() === '무협' && WO(k.opf, info).opf === k.opf && !WO(k.opf, info).added.length && !WO('<package/>', info).added.length);
       const pz = WO('<opf:package><opf:metadata xmlns:dc="x"><dc:title>a</dc:title></opf:metadata></opf:package>', { author: '가', genres: [], desc: '' });
