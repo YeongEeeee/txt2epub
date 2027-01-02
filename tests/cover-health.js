@@ -29,6 +29,10 @@ const CHECKS = [
   { adapter: 'fetchKakaoCover',       url: q => `https://bff-page.kakao.com/api/gateway/api/v2/search/series?keyword=${encodeURIComponent(q)}&category_uid=0&sort_type=ACCURACY&page=0&size=25`,
     headers: { Referer: 'https://page.kakao.com/' },
     marker: /"list":\[/, need: '"result":{"list":[…]} (bff 검색 API)' },
+  // ★ Phase 55-2: 책 소개·장르가 있는 작품 정보 ('나 혼자만 레벨업')
+  { adapter: 'parseKakaoDetail',      url: () => 'https://bff-page.kakao.com/api/gateway/api/v1/content/about?series_id=48787313',
+    headers: { Referer: 'https://page.kakao.com/' },
+    marker: /"theme_keyword_list"[\s\S]*"description"|"description"[\s\S]*"theme_keyword_list"/, need: '"result":{"description","theme_keyword_list"}' },
   { adapter: 'fetchNaverSeriesCover', url: q => `https://series.naver.com/search/search.nhn?t=novel&q=${encodeURIComponent(q)}`,
     marker: /lst_list[\s\S]*pstatic\.net/, need: '.lst_list li img (pstatic.net)' },
   // ★ Phase 24: 노벨피아 — POST /proc/novelsearch/{검색어} JSON
