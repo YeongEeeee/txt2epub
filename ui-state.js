@@ -1131,6 +1131,11 @@ function setupEventDelegate(){
     toggleBatchIssueFilter: () => typeof toggleBatchIssueFilter==='function'&&toggleBatchIssueFilter(),
     // ★ Phase 39: 표지 없는 파일 차례로 찾기 · 실패한 파일만 다시 변환
     findBatchBookInfo: () => typeof findBatchBookInfo==='function'&&findBatchBookInfo(),   // ★ Phase 57
+    // ★ Phase 58: EPUB 목록도 같은 기능 + 저장
+    findEpubBookInfo: () => typeof findBatchBookInfo==='function'&&findBatchBookInfo('epub'),
+    pickEpubBooks: () => typeof pickBatchBooks==='function'&&pickBatchBooks('epub'),
+    pickEpubBook: (el) => typeof pickBatchBook==='function'&&pickBatchBook(parseInt(el.dataset.idx,10),'epub'),
+    saveEpubBookInfo: () => typeof saveEpubBookInfo==='function'&&saveEpubBookInfo(),
     pickBatchBooks: () => typeof pickBatchBooks==='function'&&pickBatchBooks(),
     pickBatchBook: (el) => typeof pickBatchBook==='function'&&pickBatchBook(parseInt(el.dataset.idx,10)),
     findMissingBatchCovers: () => typeof findMissingBatchCovers==='function'&&findMissingBatchCovers(),

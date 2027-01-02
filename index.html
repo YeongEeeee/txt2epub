@@ -488,6 +488,12 @@
     <!-- ★ EPUB 검수: 일괄 변환에 넣은 EPUB — 자동 검수 · 변환하면 맞춤법 고친 EPUB (목차·구조는 확인할 항목만) -->
     <div id="batchEpubSec" hidden>
       <div class="sub-head">EPUB 검수 <span id="batchEpubHead" class="txt-meta-sm"></span></div>
+      <!-- ★ Phase 58: EPUB 책 정보 — 비어 있는 작가·장르·소개만 채워 저장 -->
+      <div class="u-row-wrap-6 u-mb-6">
+        <button type="button" id="epubBookBtn" class="btn btn-ghost btn-sm" data-action="findEpubBookInfo" hidden>책 정보 찾기</button>
+        <button type="button" id="epubBookPickBtn" class="btn btn-ghost btn-sm" data-action="pickEpubBooks" hidden>책 정보 직접 고르기</button>
+        <button type="button" id="epubBookSaveBtn" class="btn btn-blue btn-sm" data-action="saveEpubBookInfo" hidden>찾은 책 정보 저장</button>
+      </div>
       <div id="batchEpubList"></div>
     </div>
   </div>

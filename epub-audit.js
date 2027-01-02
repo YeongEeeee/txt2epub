@@ -9,6 +9,7 @@
 //   JSZip
 // 내보내는 심볼:
 //   readEpubModel, auditEpubModel, auditEpubZip, findBrokenChars
+//   readOpfBook, writeOpfBook, readEpubBook, addEpubBook (Phase 58)
 //   fixSpellingXhtml, fixEpubSpelling, epubAuditSummary, epubSaveName, epubAuditOptions
 //   epubAuditGroups, epubAuditDetail, renderEpubAuditCard, showEpubAuditWord, showEpubAuditDetail
 //
@@ -373,6 +374,61 @@ async function _audTouchModified(zip, opfPath){
   zip.file(opfPath,opf);
 }
 
+// 원본을 그대로 옮긴 새 zip — changed(경로→내용)만 바꿈 · mimetype 첫 항목(무압축)
+async function _audCopyZip(zip, changed){
+  const out=new JSZip();
+  out.file('mimetype','application/epub+zip',{compression:'STORE'});
+  for(const [name,f] of Object.entries(zip.files)){
+    if(f.dir||name==='mimetype') continue;
+    out.file(name, changed?.has(name)?changed.get(name):await f.async('uint8array'));
+  }
+  return out;
+}
+
+// ── ★ Phase 58: EPUB 책 정보 (OPF의 작가·장르·소개) — 비어 있는 칸만 채움 ──
+// 작가가 아닌 값 — 변환기가 넣는 '작자 미상'·'Unknown', 파일명 꼬리표에서 온 '19금'
+const _AUD_NO_AUTHOR_RX=/^(?:(?:작자|작가|저자)\s*미상|미상|unknown(?:\s*author)?|알\s*수\s*없음|anonymous|none|null|n\/a|author|작가|공금|합본|텍본|번역|\d+금|(?:무협|선협|고수위)?소설)$/i;
+function _opfTagRx(tag, flags){ return new RegExp('<dc:'+tag+'\\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*?)(?:\\/>|>([\\s\\S]*?)<\\/dc:'+tag+'>)[ \\t]*\\n?', flags||'g'); }
+function _opfMeta(opf){ return String(opf||'').match(/(<((?:\w+:)?)metadata\b[^>]*>)([\s\S]*?)(<\/\2metadata>)/); }
+function readOpfBook(opf){
+  const body=_opfMeta(opf)?.[3]||'';
+  const vals=tag=>[...body.matchAll(_opfTagRx(tag))].map(m=>_audDecode(String(m[2]||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1')).trim()).filter(Boolean);
+  return {author:vals('creator').filter(a=>!_AUD_NO_AUTHOR_RX.test(a)).join(', '), genres:vals('subject'), desc:vals('description').join('\n')};
+}
+// → {opf, added:['author'|'genres'|'desc']} · 이미 있는 값은 바꾸지 않음
+function writeOpfBook(opf, info){
+  const m=_opfMeta(opf), cur=readOpfBook(opf), added=[];
+  if(!m) return {opf, added};
+  let body=m[3];
+  const esc=t=>_audEscape(String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,''));
+  const put=(tag, list)=>{
+    // 빈 태그(작자 미상 포함)는 지우고 새로 — 지운 creator를 가리키던 file-as·role도 함께
+    const ids=[];
+    body=body.replace(_opfTagRx(tag), (x,a)=>{ const id=_audAttr(a,'id'); if(id) ids.push(id); return ''; });
+    for(const id of ids) body=body.replace(/<((?:\w+:)?)meta\b[^>]*?(?:\/>|>[\s\S]*?<\/\1meta>)[ \t]*\n?/g, x=>_audAttr(x,'refines')==='#'+id?'':x);
+    body=body.replace(/\s*$/,'\n')+list.map(v=>`<dc:${tag}>${esc(v)}</dc:${tag}>\n`).join('');
+  };
+  if(!cur.author&&info?.author){ put('creator',[info.author]); added.push('author'); }
+  if(!cur.genres.length&&info?.genres?.length){ put('subject',info.genres); added.push('genres'); }
+  if(!cur.desc&&info?.desc){ put('description',[info.desc]); added.push('desc'); }
+  if(!added.length) return {opf, added};
+  return {opf:opf.slice(0,m.index)+m[1]+body+m[4]+opf.slice(m.index+m[0].length), added};
+}
+async function readEpubBook(file){
+  const zip=await JSZip.loadAsync(await fileToAB(file));
+  return readOpfBook(await zip.file(await _audOpfPath(zip)).async('string'));
+}
+// 책 정보를 넣은 새 zip → {zip, added} · fresh: 이미 새로 만든 zip이면 복사하지 않고 그 자리에서
+async function addEpubBook(zip, info, fresh=false){
+  const path=await _audOpfPath(zip);
+  const r=writeOpfBook(await zip.file(path).async('string'), info);
+  if(!r.added.length) return {zip, added:[]};
+  const out=fresh?zip:await _audCopyZip(zip);
+  out.file(path, r.opf);
+  await _audTouchModified(out, path);
+  return {zip:out, added:r.added};
+}
+
 // 맞춤법 고친 새 EPUB — 원본 zip은 바꾸지 않음 · 바뀐 문서만 교체 · mimetype 첫 항목(무압축)
 //   opts.skip: 고치지 않을 표기 문자열 배열 (설정 '고치지 않을 표기')
 async function fixEpubSpelling(zip, opts={}){
@@ -389,12 +445,7 @@ async function fixEpubSpelling(zip, opts={}){
     }
     await _audYield(++k);
   }
-  const out=new JSZip();
-  out.file('mimetype','application/epub+zip',{compression:'STORE'});
-  for(const [name,f] of Object.entries(zip.files)){
-    if(f.dir||name==='mimetype') continue;
-    out.file(name, changed.has(name)?changed.get(name):await f.async('uint8array'));
-  }
+  const out=await _audCopyZip(zip, changed);
   if(count) await _audTouchModified(out, model.opfPath);
   return {zip:out, count, words};
 }
