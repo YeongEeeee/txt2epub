@@ -86,7 +86,7 @@ function saveExtraSettings(){
 const _CLEANUP_CHECKS=['optNoiseFilter','optNoise_author','optNoise_promo','optNoise_url','optNoise_notice',
   'optHardWrap','optNormalizeSymbols','optSceneBreak','optSpellFix'];
 function _readCleanupSettings(){
-  const o={};
+  const o={spellV:2};   // ★ Phase 56: 맞춤법 기본값이 켜짐으로 바뀐 뒤의 저장값 표시
   _CLEANUP_CHECKS.forEach(id=>{ const el=document.getElementById(id); if(el) o[id]=el.checked; });
   o.optQuoteStyle=document.getElementById('optQuoteStyle')?.value||'keep';
   o.optNoiseCustom=(document.getElementById('optNoiseCustom')?.value||'').slice(0,4000);
@@ -96,6 +96,8 @@ function _readCleanupSettings(){
 function _applyCleanupSettings(o){
   if(!o||typeof o!=='object') return;
   _CLEANUP_CHECKS.forEach(id=>{ const el=document.getElementById(id); if(el&&typeof o[id]==='boolean') el.checked=o[id]; });
+  // ★ Phase 56: 예전 저장값(spellV 없음)의 꺼짐은 고른 것이 아니라 당시 기본값 — 켜짐으로. 이후에 끈 선택은 그대로 기억
+  if(!(o.spellV>=2)){ const sp=document.getElementById('optSpellFix'); if(sp) sp.checked=true; }
   const qs=document.getElementById('optQuoteStyle');
   if(qs&&['keep','curly','straight'].includes(o.optQuoteStyle)) qs.value=o.optQuoteStyle;
   const nc=document.getElementById('optNoiseCustom');
@@ -156,9 +158,11 @@ function renderCleanupDiff(){
     (d.truncated?`<div class="cdiff-more">… 바뀐 챕터 ${d.truncated}개 더 (처음 30개만 표시)</div>`:'');
 }
 
-// 맞춤법 자동 수정을 켰을 때만 예외 표기 입력란 표시
+// 맞춤법 자동 수정을 켰을 때만 예외 표기 입력란 표시 · ★ Phase 56: 변환 화면 스위치(#convSpellFix)도 같은 값으로
 function _syncSpellPanel(){
   const on=document.getElementById('optSpellFix')?.checked===true;
+  const conv=document.getElementById('convSpellFix');
+  if(conv) conv.checked=on;
   const panel=document.getElementById('optSpellPanel');
   setShown(panel,on);
 }
@@ -240,6 +244,7 @@ function loadExtraSettings(){
     if(s.compression){ const _elCp=document.getElementById('optCompression'); if(_elCp) _elCp.value=s.compression; }
     if(s.defaultPat){ const _elPt2=document.getElementById('pattern'); if(_elPt2) _elPt2.value=s.defaultPat; }
     if(s.cleanup) _applyCleanupSettings(s.cleanup);
+    else _syncSpellPanel();
     if(s.readerProfile&&typeof READER_PROFILES!=='undefined'&&READER_PROFILES[s.readerProfile]){
       const rp=document.getElementById('optReaderProfile'); if(rp) rp.value=s.readerProfile;
     }

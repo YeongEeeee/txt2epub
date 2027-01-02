@@ -105,7 +105,7 @@
       <div class="row">
         <label class="lbl" for="title">제목</label>
         <input class="inp" id="title" placeholder="소설 제목" data-input-action="liveUpdateCover">
-        <button class="btn-search" type="button" data-action="openCoverModal" data-mode="info" title="문피아·노벨피아·리디에서 작가·장르·소개 찾기">책 정보 찾기</button>
+        <button class="btn-search" type="button" data-action="openCoverModal" data-mode="info" title="문피아·노벨피아·리디·카카오페이지·네이버시리즈에서 작가·장르·소개 찾기">책 정보 찾기</button>
       </div>
       <div class="row">
         <label class="lbl" for="author">작가</label>
@@ -313,6 +313,11 @@
           <label class="txt-label-bold" for="convFont">폰트</label>
           <select id="convFont" class="opt-select u-flex-1" data-input-action="pickConvFont"></select>
         </div>
+        <!-- ★ Phase 56: TXT→EPUB 맞춤법 — 설정 탭 #optSpellFix와 같은 값 -->
+        <div class="toggle-row u-mb-8">
+          <div><label for="convSpellFix">맞춤법 자동 수정</label><small>확실한 표기만 · 대사 속 말투는 그대로</small></div>
+          <label class="sw"><input type="checkbox" id="convSpellFix" checked data-input-action="saveConvSpell"><span class="sw-slider" aria-hidden="true"></span></label>
+        </div>
         <div id="settingsSummary" class="opt-summary-grid"></div>
         <button class="btn btn-blue u-mt-10 u-shrink-0 u-fs-sm" data-action="switchPage" data-page="settings">설정 열기</button>
       </div>
@@ -447,7 +452,7 @@
       <div><label for="batchItalic">회상 대사 이탤릭</label></div>
       <label class="sw"><input type="checkbox" id="batchItalic" checked><span class="sw-slider" aria-hidden="true"></span></label>
     </div>
-    <!-- ★ Phase 43: 일괄 변환 TXT 맞춤법 — 기본 켜짐 · 설정 탭 토글과 별개 · '고치지 않을 표기'는 설정 탭 값을 함께 씀 -->
+    <!-- ★ Phase 43: 일괄 변환 TXT 맞춤법 — 기본 켜짐 · TXT→EPUB 스위치와 별개 · '고치지 않을 표기'는 설정 탭 값을 함께 씀 -->
     <div class="toggle-row u-py-6">
       <div><label for="batchSpellFix">맞춤법 자동 수정</label><small>한글 맞춤법·표준어 규정에 어긋난 확실한 표기만 고쳐요(됬→됐 · 몇일→며칠) · 챕터 제목과 대사 속 말투(할께요 등)는 그대로</small></div>
       <label class="sw"><input type="checkbox" id="batchSpellFix" checked data-input-action="saveBatchSpell"><span class="sw-slider" aria-hidden="true"></span></label>
@@ -950,7 +955,7 @@
     <!-- ★ 맞춤법 자동 수정 — 내장 사전 (spell.js SPELL_RULES) · 대사 속 말투는 그대로 -->
     <div class="toggle-row">
       <div><label for="optSpellFix">맞춤법 자동 수정</label><small>한글 맞춤법·표준어 규정에 어긋난 확실한 표기만 고쳐요(됬→됐 · 몇일→며칠) · 대사 속 말투(할께요 등)는 그대로</small></div>
-      <label class="sw"><input type="checkbox" id="optSpellFix" data-input-action="saveCleanupSpell"><span class="sw-slider" aria-hidden="true"></span></label>
+      <label class="sw"><input type="checkbox" id="optSpellFix" data-input-action="saveCleanupSpell" checked><span class="sw-slider" aria-hidden="true"></span></label>
     </div>
     <div id="optSpellPanel" class="opt-subpanel" hidden>
       <label for="optSpellSkip" class="opt-sub-label">고치지 않을 표기 — 쉼표로 구분</label>

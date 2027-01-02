@@ -46,10 +46,10 @@ function extractSearchTitle(raw) {
 
 
 // ══════════════════════════════════════════
-// 📖 책 정보 (★ Phase 55) — 문피아·노벨피아·리디 응답에서 작가·장르·소개를 읽음
+// 📖 책 정보 (★ Phase 55) — 문피아·노벨피아·리디·카카오페이지·네이버시리즈 응답에서 작가·장르·소개를 읽음
 //   여기부터 planBookFields까지는 DOM 비의존 순수 함수 → tests/run-tests.js에서 직접 검사
 //   항목 모양: { title, image, source, author, genres:[], desc, publisher, detail }
-//     detail: 소개·장르가 검색 응답에 없어 작품 페이지를 더 읽어야 하는 곳 (노벨피아)
+//     detail: 소개·장르가 검색 응답에 없어 작품 페이지를 더 읽어야 하는 곳 (노벨피아·카카오페이지·네이버시리즈)
 // ══════════════════════════════════════════
 const _BOOK_DESC_MAX=4000;
 const _BOOK_SOURCE_ORDER={'문피아':0,'노벨피아':1,'리디':2,'카카오페이지':3,'네이버시리즈':4};
@@ -130,6 +130,50 @@ function parseNovelpiaDetail(html){
   const tagBox=h.match(/<p[^>]*class="[^"]*\bwriter-tag\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
   const tags=tagBox?[..._stripHtml(tagBox[1]).matchAll(/#([^\s#+]+)/g)].map(m=>m[1]):[];
   return {desc:cleanBookDesc(story?.[1]), genres:parseGenres(tags)};
+}
+// 카카오페이지 — 웹소설(11)·책(16) 먼저. 웹툰은 작가가 그림 작가라 표지로만 씀(comic)
+//   소개·키워드는 content/about(detail)에서
+function parseKakaoSearch(json){
+  const list=json?.result?.list;
+  const rank=c=>c===11?0:c===16?1:2;
+  return (Array.isArray(list)?list:[]).filter(n=>n&&n.title)
+    .map((n,i)=>({n,i})).sort((a,b)=>rank(a.n.category_uid)-rank(b.n.category_uid)||a.i-b.i).map(({n})=>{
+      const comic=rank(n.category_uid)===2, id=String(n.series_id||'').replace(/\D/g,'');
+      return {
+        title:_stripHtml(n.title).trim(), source:'카카오페이지', comic,
+        image:typeof n.thumbnail==='string'&&n.thumbnail?'https://dn-img-page.kakao.com/download/resource?kid='+n.thumbnail+'&filename=o1':'',
+        author:comic?'':String(n.authors||'').trim(), genres:comic?[]:parseGenres([n.sub_category]), desc:'', publisher:'',
+        detail:comic||!id?'':'https://bff-page.kakao.com/api/gateway/api/v1/content/about?series_id='+id,
+      };
+    });
+}
+function parseKakaoDetail(json){
+  const k=json?.result?.theme_keyword_list;
+  return {desc:cleanBookDesc(json?.result?.description), genres:parseGenres((Array.isArray(k)?k:[]).map(t=>t?.title))};
+}
+// 네이버시리즈 — 검색 결과의 소개는 중간에 잘림('..'), 장르는 없음 → 작품 페이지(detail)에서
+function parseNaverSearch(html){
+  const out=[];
+  for(const m of String(html||'').matchAll(/<li[^>]*>((?:(?!<\/li>)[\s\S])*?detail\.series\?productNo=(\d+)[\s\S]*?)<\/li>/g)){
+    const b=m[1], pick=rx=>_stripHtml((b.match(rx)||[])[1]).replace(/\s+/g,' ').trim();
+    const img=(b.match(/<img\b[^>]*>/i)||[''])[0];
+    const src=(img.match(/\bsrc="([^"]*)"/i)||[])[1]||'';
+    const title=(_stripHtml((img.match(/\balt="([^"]*)"/i)||[])[1])||pick(/<h3[^>]*>([\s\S]*?)<\/h3>/i)).replace(/\s*\(총 ?\d[^)]*\)\s*$/,'').trim();
+    if(!title) continue;
+    out.push({
+      title, source:'네이버시리즈', image:/^https?:/.test(src)&&!/noimg/.test(src)?src.split('?')[0]:'',   // ?type= 을 떼면 원본 크기
+      author:pick(/class="author"[^>]*>([\s\S]*?)<\/span>/i), genres:[], desc:cleanBookDesc((b.match(/class="dsc"[^>]*>([\s\S]*?)<\/p>/i)||[])[1]), publisher:'',
+      detail:'https://series.naver.com/novel/detail.series?productNo='+m[2],
+    });
+  }
+  return out;
+}
+function parseNaverDetail(html){
+  const h=String(html||'');
+  const syn=[...h.matchAll(/<div[^>]*class="[^"]*\b_synopsis\b[^"]*"[^>]*>([\s\S]*?)<\/div>/gi)].map(m=>cleanBookDesc(m[1].replace(/<span[^>]*class="al_r"[\s\S]*$/i,'')));
+  const box=(h.match(/class="info_lst"[^>]*>([\s\S]*?)<\/ul>/i)||[])[1]||'';
+  const genres=[...box.matchAll(/<a[^>]*genreCode=[^>]*>([\s\S]*?)<\/a>/gi)].map(m=>_stripHtml(m[1]));
+  return {desc:syn.sort((a,b)=>b.length-a.length)[0]||'', genres:parseGenres(genres)};
 }
 // 제목이 같은 것 → 검색어가 든 것 → 나머지, 같은 순위는 사이트 순서
 function sortBookItems(items, q){
@@ -487,7 +531,7 @@ function openCoverSearchModal(mode='convert', opts={}) {
       const hint = document.createElement('div');
       hint.classList.add('js-coversearch-hint');
       hint.innerHTML = mode === 'info'
-        ? '소설 제목을 입력하고 검색하면<br>문피아·노벨피아·리디에서 작가·장르·소개를 찾아요'
+        ? '소설 제목을 입력하고 검색하면<br>문피아·노벨피아·리디·카카오페이지·네이버시리즈에서<br>작가·장르·소개를 찾아요'
         : '소설 제목을 입력하고 검색하면<br>문피아·네이버·리디·카카오페이지·노벨피아·구글에서 동시 검색해요';
       grid.appendChild(hint);
     }
@@ -650,16 +694,16 @@ async function fetchRidiCover(q){
   catch(e){ console.warn('[fetchRidiCover] 실패:', e?.message); return []; }
 }
 
-// 책 정보만 찾기 — 작가·장르·소개를 주는 세 곳만 (웹 이미지 폴백 없음)
+// 책 정보만 찾기 — 다섯 사이트 동시 조회 (웹 이미지 폴백 없음)
 async function searchBookInfo(q){
-  const srcs=[['문피아',fetchMunpiaBooks], ['노벨피아',fetchNovelpiaBooks], ['리디',fetchRidiBooks]];
+  const srcs=[['문피아',fetchMunpiaBooks], ['노벨피아',fetchNovelpiaBooks], ['리디',fetchRidiBooks], ['카카오페이지',fetchKakaoBooks], ['네이버시리즈',fetchNaverBooks]];
   const ref=_searchAbortCtrl;
   const settled=await Promise.allSettled(srcs.map(([,fn])=>fn(q)));
   const miss=srcs.filter((x,i)=>settled[i].status==='rejected').map(([n])=>n);
   settled.forEach((r,i)=>{ if(r.status==='rejected') console.warn('[searchBookInfo]', srcs[i][0], r.reason?.message); });
-  if(miss.length===srcs.length) throw new Error('세 사이트 모두 응답하지 않았어요. 잠시 뒤 다시 시도해 주세요.');
+  if(miss.length===srcs.length) throw new Error('어느 사이트도 응답하지 않았어요. 잠시 뒤 다시 시도해 주세요.');
   if(miss.length&&!ref?.signal.aborted) Toast.info(miss.join('·')+'에서는 응답이 없어 나머지 사이트에서만 찾았어요.');
-  return sortBookItems(settled.flatMap(r=>r.status==='fulfilled'?r.value:[]).map(it=>({...it, image:_bookImageUrl(it)})), q);
+  return sortBookItems(settled.flatMap(r=>r.status==='fulfilled'?r.value.filter(it=>!it.comic).slice(0,6):[]).map(it=>({...it, image:_bookImageUrl(it)})), q);
 }
 // 노벨피아 이미지 서버는 바로 열리지 않아 weserv로 감쌈
 function _bookImageUrl(it){
@@ -667,13 +711,17 @@ function _bookImageUrl(it){
   const abs=it.image.startsWith('//')?'https:'+it.image:it.image.startsWith('/')?'https://images.novelpia.com'+it.image:it.image;
   return 'https://images.weserv.nl/?url='+encodeURIComponent(abs)+'&output=jpg&q=92';
 }
-// 소개·장르가 작품 페이지에만 있는 곳은 고른 뒤에 한 번 더 읽음 (못 읽어도 작가는 채움)
+// 소개·장르가 작품 페이지에만 있는 곳은 고른 뒤에 한 번 더 읽음 (못 읽어도 검색에서 얻은 값은 채움)
+const _BOOK_DETAIL_PARSERS={'노벨피아':parseNovelpiaDetail, '네이버시리즈':parseNaverDetail, '카카오페이지':t=>parseKakaoDetail(JSON.parse(t))};
 async function loadBookInfo(item){
-  if(!item?.detail||item.desc||item._loaded) return item;
+  const parse=_BOOK_DETAIL_PARSERS[item?.source];
+  if(!item?.detail||!parse||item._loaded) return item;
   try{
-    const d=parseNovelpiaDetail(await proxyFetch(item.detail));
-    item.desc=d.desc; item.genres=d.genres; item._loaded=true;
-  }catch(e){ console.warn('[loadBookInfo] 작품 페이지를 읽지 못함:', e?.message); }
+    const d=parse(await proxyFetch(item.detail));
+    item.desc=d.desc||item.desc;
+    item.genres=parseGenres([...(item.genres||[]), ...d.genres]);
+    item._loaded=true;
+  }catch(e){ console.warn('[loadBookInfo] 작품 페이지를 읽지 못함:', item.source, e?.message); }
   return item;
 }
 // ── 책 정보를 입력 칸에 넣기 ──
@@ -716,54 +764,22 @@ function _autoApplyExactBook(items, q){
 //   ⚠️ Worker v7은 bff-page.kakao.com을 허용 목록에 두지 않아 403('허용되지 않은 도메인') 반환
 //      → Worker v8(SEARCH_SITES에 bff-page.kakao.com 추가 + Referer/Origin page.kakao.com) 배포 후 동작
 //      그 전까지는 빈 배열을 조용히 반환
+async function fetchKakaoBooks(q){
+  return parseKakaoSearch(JSON.parse(await proxyFetch(`https://bff-page.kakao.com/api/gateway/api/v2/search/series?keyword=${_adapterQuery(q)}&category_uid=0&sort_type=ACCURACY&page=0&size=25`)));
+}
 async function fetchKakaoCover(q) {
-  try {
-    const text = await proxyFetch(
-      `https://bff-page.kakao.com/api/gateway/api/v2/search/series?keyword=${encodeURIComponent(q)}&category_uid=0&sort_type=ACCURACY&page=0&size=25`
-    );
-    const data = JSON.parse(text);
-    const list = Array.isArray(data?.result?.list) ? data.result.list : [];
-    // 웹소설(11) 우선, 그다음 책(16), 웹툰(10) 순
-    const rank = c => (c === 11 ? 0 : c === 16 ? 1 : 2);
-    return list
-      .filter(it => it && typeof it.thumbnail === 'string' && it.thumbnail)
-      .sort((a, b) => rank(a.category_uid) - rank(b.category_uid))
-      .map(it => ({
-        title: (it.title || q).trim(),
-        image: 'https://dn-img-page.kakao.com/download/resource?kid=' + it.thumbnail + '&filename=o1',
-        source: '카카오페이지',
-      }))
-      .slice(0, 6);
-  } catch(e) {
-    console.warn('[fetchKakaoCover] 실패:', e?.message);
-    return [];
-  }
+  try { return (await fetchKakaoBooks(q)).filter(it => it.image).slice(0, 6); }
+  catch(e) { console.warn('[fetchKakaoCover] 실패:', e?.message); return []; }
 }
 
 // ★ Phase 24: 네이버 시리즈 — 썸네일 접미사가 type=m79(79×119)로 바뀌어 기존 m81_118 치환이 무효
 //   → ?type= 쿼리를 통째로 제거하면 원본(약 700×1000) 반환. 제목은 img alt 우선
+async function fetchNaverBooks(q){
+  return parseNaverSearch(await proxyFetch(`https://series.naver.com/search/search.nhn?t=novel&q=${_adapterQuery(q)}`));
+}
 async function fetchNaverSeriesCover(q) {
-  try {
-    const html = await proxyFetch(`https://series.naver.com/search/search.nhn?t=novel&q=${encodeURIComponent(q)}`);
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const items = [];
-    doc.querySelectorAll('.lst_list li').forEach(li => {
-      const img = li.querySelector('img');
-      const titleEl = li.querySelector('h3 a, dt a');
-      if(!img) return;
-      const src = img.getAttribute('src') || '';
-      if(!isValidImg(src) || src.includes('noimg')) return;
-      items.push({
-        title: (img.getAttribute('alt') || titleEl?.textContent || q).trim(),
-        image: src.split('?')[0], // 원본 해상도
-        source: '네이버시리즈',
-      });
-    });
-    return items.slice(0, 6);
-  } catch(e) {
-    console.warn('[fetchNaverSeriesCover] 실패:', e?.message);
-    return [];
-  }
+  try { return (await fetchNaverBooks(q)).filter(it => isValidImg(it.image)).slice(0, 6); }
+  catch(e) { console.warn('[fetchNaverSeriesCover] 실패:', e?.message); return []; }
 }
 
 // ★ Phase 24: Workers 프록시 POST → JSON (노벨피아 검색 API 전용)
