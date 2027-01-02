@@ -619,6 +619,7 @@ const _bStore  = StateManager.create('batch', {
   patterns:{}, sampleTexts:{}, totalChs:{},
   splitModes:{}, batchSplit:{enabled:_batchSplitPref(), template:'{N}화'},   // ★ v3: 일괄 변환 간격 분할 (convert.js _resolveBatchSplit) · 기본 켜짐
   spellFix:_batchSpellPref(),   // ★ Phase 43: 일괄 변환 TXT 맞춤법 자동 수정 (convert.js batchCleanupOpts)
+  epubMeta:{},   // ★ Phase 58: EPUB별 책 정보 {[idx]: {cur, author, genres, desc, book}}
   epubFiles:[], epubAudit:{}, failedEpubIdx:[]   // ★ EPUB 검수: 일괄 변환에 넣은 EPUB · 파일별 검수 결과 · 실패한 EPUB
 });
 const _eStore  = StateManager.create('edit', {

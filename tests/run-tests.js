@@ -1946,7 +1946,7 @@ async function main(){
         && /if\(!opts\?\.query && typeof window\.clearBatchCoverTarget === 'function'\) window\.clearBatchCoverTarget\(\);/.test(cs)
         && /data-action="findMissingBatchCovers" hidden>/.test(html) && /findMissingBatchCovers: \(\) =>/.test(ui));
       check('[편의] 실패한 파일만 다시: 성공 결과 유지 · 그 파일들만 · 실패 목록 갱신 · 버튼(index.html) · 위임',
-        /async function startBatch\(onlyIdx, onlyEpubIdx\)\{/.test(conv) && /B\.results=retry\?\(B\.results\|\|\[\]\)\.filter\(r=>!idxs\.includes\(r\.idx\)&&!eKeys\.includes\(r\.idx\)\):\[\];/.test(conv)
+        /async function startBatch\(onlyIdx, onlyEpubIdx, opts=\{\}\)\{/.test(conv) && /B\.results=retry\?\(B\.results\|\|\[\]\)\.filter\(r=>!idxs\.includes\(r\.idx\)&&!eKeys\.includes\(r\.idx\)\):\[\];/.test(conv)
         && /failed\.push\(i\);/.test(conv) && /const failAll=B\.failedIdx\.length\+\(B\.failedEpubIdx\|\|\[\]\)\.length;/.test(conv) && /setShown\(retryBtn, failAll>0\);/.test(conv) && /id="batchRetryBtn" data-action="retryFailedBatch" hidden>/.test(html) && /retryFailedBatch:       \(\) =>/.test(ui));
       check('[편의] 제목·작가 직접 고치기: 입력칸(data-input-action) · 변환은 고친 값 우선 · 완료 알림',
         /data-input-action="setBatchMeta" data-idx="'\+i\+'" data-field="title"/.test(conv) && /const \{title,author\}=_batchMetaFor\(i\);/.test(conv) && /setBatchMeta:         \(el\) =>/.test(ui)
@@ -2223,8 +2223,8 @@ async function main(){
       check('[일괄EPUB] 목록 자리 · 초기화 버튼', /<div id="batchEpubSec" hidden>[\s\S]*?<div id="batchEpubList"><\/div>/.test(hB) && /data-action="resetBatchEpub"/.test(hB) && /resetBatchEpub:/.test(uB));
       check('[일괄EPUB] 상태 초기값', /epubFiles:\[\], epubAudit:\{\}, failedEpubIdx:\[\]/.test(coB));
       check('[일괄EPUB] TXT 드롭 경로가 EPUB을 나눠 받음 · TXT 목록은 그대로', /const epubs=_all\.filter\(f=>\/\\\.epub\$\/i\.test\(f\?\.name\|\|''\)\);\n  if\(epubs\.length\) handleBatchEpub\(epubs\);/.test(cvB));
-      check('[일괄EPUB] TXT 없이 EPUB만 있어도 시작 · EPUB 루프는 맞춤법 고치기', /if\(!B\.txtFiles\.length&&!\(B\.epubFiles\|\|\[\]\)\.length\)/.test(cvB) && /const r=await fixEpubSpelling\(zip,\{skip:epubAuditOptions\(\)\.skip\}\);/.test(cvB) && /name:batchEpubResultName\(f\.name, 'e'\+i, B\.results\)/.test(cvB));
-      check('[일괄EPUB] 실패한 EPUB도 다시 · 전체 초기화는 EPUB도', /startBatch\(list, elist\)/.test(cvB) && /resetBatchTxt\(\);resetBatchCover\(\);resetBatchEpub\(\);/.test(cvB));
+      check('[일괄EPUB] TXT 없이 EPUB만 있어도 시작 · EPUB 루프는 맞춤법 고치기', /if\(!B\.txtFiles\.length&&!\(B\.epubFiles\|\|\[\]\)\.length\)/.test(cvB) && /const r=bookOnly\?\{zip, count:0\}:await fixEpubSpelling\(zip,\{skip:epubAuditOptions\(\)\.skip\}\);/.test(cvB) && /name:batchEpubResultName\(f\.name, 'e'\+i, B\.results\)/.test(cvB));
+      check('[일괄EPUB] 실패한 EPUB도 다시 · 전체 초기화는 EPUB도', /startBatch\(list, elist, \{bookOnly:_batchBookOnly\}\)/.test(cvB) && /resetBatchTxt\(\);resetBatchCover\(\);resetBatchEpub\(\);/.test(cvB));
       check('[일괄EPUB] TXT 반복은 TXT 개수만 (전체 개수 = TXT+EPUB로 돌면 EPUB만 있을 때 멈춤)', /\n    for\(let k=0;k<idxs\.length;k\+\+\)\{\n      const i=idxs\[k\];\n      const f=B\.txtFiles\[i\];/.test(cvB) && !/for\(let k=0;k<total;k\+\+\)/.test(cvB));
       check('[일괄EPUB] 목록이 바뀌면 진행 중 검수 버림', /if\(seq!==_batchEpubSeq\) return;/.test(cvB));
     }
@@ -2553,6 +2553,32 @@ async function main(){
     check('[백업] 최근 5개 · 용량 안에서 · 방금 것은 항상 남김', TR([1, 2, 3, 4, 5, 6].map(n => bk(n, 1))).map(x => x.at).join() === '6,5,4,3,2' && TR([bk(1, 60), bk(2, 60), bk(3, 500)], 5, 100).map(x => x.at).join() === '3');
     const cvF = readRoot('convert.js'), hF = readRoot('index.html'), uF = readRoot('ui-state.js');
     check('[폴더] 연결 — 시작 전 확인·권한 · 원본 자리 저장 · ZIP 결과도 검사 · 버튼·백업 목록', /await ensureFolderPermission\(inFolder\)/.test(cvF) && /await overwriteFolderEpub\(f, blob, srcBytes, zip, backupStamp\)/.test(cvF) && /const bad=await checkEpubResult\(blob, zip,/.test(cvF) && /id="batchFolderRow" hidden/.test(hF) && /id="epubBackupBox" hidden/.test(hF) && ['openEpubFolder', 'restoreEpubBackup', 'clearEpubBackups'].every(n => uF.includes(n + ':')));
+    // ── Phase 58 — EPUB 책 정보: 비어 있는 작가·장르·소개만 채움 ──
+    {
+      const RO = G('readOpfBook'), WO = G('writeOpfBook'), info = { author: '새<작가>', genres: ['판타지', 'R&B'], desc: '소개 $& 글\n둘째 줄' };
+      const opf = m => `<package version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>책</dc:title>${m}<meta property="dcterms:modified">2020-01-01T00:00:00Z</meta></metadata><manifest/></package>`;
+      const blanks = ['', '<dc:creator>작자 미상</dc:creator>', '<dc:creator id="a">Unknown</dc:creator><meta refines="#a" property="file-as">Unknown</meta>', '<dc:creator/>', '<dc:creator>19금</dc:creator>', '<dc:creator> 알 수 없음 </dc:creator><dc:description></dc:description><dc:subject/>'];
+      const w = blanks.map(b => WO(opf(b), info));
+      check('[EPUB책정보] 없음·작자 미상·Unknown·빈 태그는 빈 칸으로 보고 채움 · 특수문자 안전 · 태그는 하나씩',
+        blanks.every(b => RO(opf(b)).author === '') && w.every(x => { const r = RO(x.opf); return x.added.join() === 'author,genres,desc' && r.author === '새<작가>' && r.genres.join() === '판타지,R&B' && r.desc === info.desc && (x.opf.match(/<dc:creator/g) || []).length === 1 && (x.opf.match(/<dc:description/g) || []).length === 1 && !/Unknown|미상/.test(x.opf) && /<dc:title>책</.test(x.opf); }), w.map(x => x.opf).join('\n').slice(0, 900));
+      const kept = opf('<dc:creator opf:role="aut">원래 작가</dc:creator><dc:subject>무협</dc:subject>'), k = WO(kept, info);
+      check('[EPUB책정보] 이미 있는 값은 그대로 · 모두 있으면 바꾸지 않음', k.added.join() === 'desc' && k.opf.includes('<dc:creator opf:role="aut">원래 작가</dc:creator>') && RO(k.opf).genres.join() === '무협' && WO(k.opf, info).opf === k.opf && !WO(k.opf, info).added.length && !WO('<package/>', info).added.length);
+      const pz = WO('<opf:package><opf:metadata xmlns:dc="x"><dc:title>a</dc:title></opf:metadata></opf:package>', { author: '가', genres: [], desc: '' });
+      check('[EPUB책정보] opf: 접두어 · 찾은 값이 없는 칸은 비워 둠', pz.added.join() === 'author' && /<dc:creator>가<\/dc:creator>\s*<\/opf:metadata>/.test(pz.opf), pz.opf);
+      const r = await G('addEpubBook')(srcZip, info), out = await r.zip.generateAsync({ type: 'nodebuffer' }), rz = await JSZip.loadAsync(out);
+      const names = Object.keys(srcZip.files).filter(n => !srcZip.files[n].dir), opfN = names.find(n => /\.opf$/.test(n));
+      const diff = []; for (const n of names) if (Buffer.compare(await srcZip.file(n).async('nodebuffer'), await rz.file(n).async('nodebuffer'))) diff.push(n);
+      check('[EPUB책정보] 실제 EPUB: OPF만 바뀜(본문·표지·목차 바이트 동일) · 구조 검사 통과 · 원본 zip 그대로', r.added.length >= 2 && diff.join() === opfN && (await CK(mkBlob(out), srcZip, head)).length === 0 && !(await srcZip.file(opfN).async('string')).includes('둘째 줄') && Object.keys(rz.files)[0] === 'mimetype', diff.join());
+
+      const c = sandbox('convert.js', ['mergeBatchBook', 'batchBookLine', 'batchBookCounts']);
+      const M = vm.runInContext('mergeBatchBook', c), L = vm.runInContext('batchBookLine', c), N = vm.runInContext('batchBookCounts', c);
+      const e1 = M({ cur: { author: '원래', genres: [], desc: '' } }, '원래', { source: '리디', author: '다른', genres: ['무협'], desc: '글' });
+      check('[EPUB책정보] 목록 줄: 작가를 채울 때만 작가 표시 · 저장됨 · 이미 있음', e1.author === undefined && L(e1) === '리디 · 무협 · 소개 글' && /^리디 · 작가 나 ·/.test(L(M({ cur: { author: '', genres: [], desc: '' } }, '', { source: '리디', author: '나', genres: ['무협'], desc: '' }) ) + ' ·') && /^저장됨 · /.test(L({ ...e1, book: { ...e1.book, state: 'saved' } })) && /이미/.test(L({ book: { state: 'full' } })), L(e1));
+      check('[EPUB책정보] 저장됨·이미 있음·읽기 실패는 다시 찾지 않음 · 저장 대상은 찾은 것만', JSON.stringify(N(['ok', 'saved', 'full', 'bad', 'pick', 'error'].map(state => ({ book: { state } })))) === JSON.stringify({ auto: [5], pick: [4], ok: [0] }));
+      const QR = vm.runInContext('resumeQueue', sandbox('convert.js', ['resumeQueue']));
+      check('[EPUB책정보] 직접 고르기는 마지막으로 본 다음부터', QR([1, 4, 7], 4).join() === '7,1,4' && QR([1, 4, 7], -1).join() === '1,4,7');
+      check('[EPUB책정보] 화면·연결: 단추 셋 · 저장은 맞춤법 없이 · 변환하면 함께', ['findEpubBookInfo', 'pickEpubBooks', 'saveEpubBookInfo'].every(n => new RegExp('data-action="' + n + '" hidden').test(hF) && uF.includes(n + ': ()')) && /pickEpubBook: \(el\)/.test(uF) && /bookOnly:true/.test(cvF) && /addEpubBook\(/.test(cvF));
+    }
     app.JSZip = JSZip;
   } catch (e) {
     check('[Phase45] 실행', false, String(e && e.stack || e).slice(0, 500));
