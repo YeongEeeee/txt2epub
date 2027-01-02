@@ -54,7 +54,7 @@ function extractSearchTitle(raw) {
 const _BOOK_DESC_MAX=4000;
 const _BOOK_SOURCE_ORDER={'문피아':0,'노벨피아':1,'리디':2,'카카오페이지':3,'네이버시리즈':4};
 // 판매용 표시라 장르가 아닌 리디 태그
-const _BOOK_TAG_SKIP=/^(?:e북|완결|연재중?|웹소설|단행본|세트|무료|할인|기다리면무료|\d+권(?:이상|이하|미만)?|별점.*|리뷰.*)$/i;
+const _BOOK_TAG_SKIP=/^(?:e북|완결|연재중?|연재완결|웹소설|단행본|세트|무료|할인|기다리면무료|\d+권(?:이상|이하|미만)?|별점.*|리뷰.*)$/i;
 
 function _stripHtml(html){
   const ent={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
