@@ -1928,7 +1928,7 @@ async function main(){
         && JSON.stringify(MF('작은 시골 마을에는 즐길 것이 없다 0-853 @오븐치킨.txt')) === JSON.stringify({ title: '작은 시골 마을에는 즐길 것이 없다 0-853', author: '오븐치킨', searchTitle: '작은 시골 마을에는 즐길 것이 없다' }),
         metas.map(([, m]) => m.title + ' → ' + m.searchTitle).join(' | '));
       const keep = [['[작가] 제목 (1~200화).txt', '제목 (1~200화)', '작가', '제목'], ['[완결] 어떤 소설 1-100.txt', '[완결] 어떤 소설 1-100', '', '어떤 소설'], ['제목@연재중.txt', '제목@연재중', '', '제목@연재중'],
-        ['소설 2-3반 이야기.txt', '소설 2-3반 이야기', '', '소설 2-3반 이야기'], ['18-19세기 소설.txt', '18-19세기 소설', '', '18-19세기 소설'], ['나 혼자만 레벨업 (외전 포함).txt', '나 혼자만 레벨업 (외전 포함)', '', '나 혼자만 레벨업 (외전 포함)'],
+        ['소설 2-3반 이야기.txt', '소설 2-3반 이야기', '', '소설 2-3반 이야기'], ['18-19세기 소설.txt', '18-19세기 소설', '', '18-19세기 소설'], ['나 혼자만 레벨업 (외전 포함).txt', '나 혼자만 레벨업 (외전 포함)', '', '나 혼자만 레벨업'], ['러브 (부제).txt', '러브 (부제)', '', '러브 (부제)'], ['[공금][필명] 어떤 소설 1-9권.txt', '[공금][필명] 어떤 소설 1-9권', '', '어떤 소설'],
         ['완.txt', '완', '', '완'], ['제목_1-50_완결.txt', '제목_1-50_완결', '', '제목']];
       const bad9 = keep.filter(([n, t, a, q]) => { const m = MF(n); return m.title !== t || m.author !== a || m.searchTitle !== q; }).map(([n]) => n + '→' + JSON.stringify(MF(n)));
       check('[편의] 검색어 정리는 표기만 — 본제목 숫자 범위·괄호 부제는 그대로 · \'[완결]\'은 작가 아님(제목에 남김) · 다 지워지면 원래 값', !bad9.length, bad9.join(' / '));
@@ -2557,6 +2557,32 @@ async function main(){
   } catch (e) {
     check('[Phase45] 실행', false, String(e && e.stack || e).slice(0, 500));
   }
+  // ── Phase 57 — 일괄 변환 책 정보 한꺼번에 찾기 · 검색어에서 회차·권수 제거 ──
+  try {
+    const CT = vm.runInContext('cleanBatchTitle', sandbox('convert.js', ['cleanBatchTitle']));
+    const strip = { 달빛탑: ['달빛탑 325화', '달빛탑 3권 완결', '달빛탑 전5권', '달빛탑 제3권', '달빛탑 1-5권', '달빛탑 1화-325화', '달빛탑 1–325', '달빛탑1-200 완결', '달빛탑-168', '달빛탑~402 [完]', '달빛탑 225 완', '달빛탑 199(完, 후기 포함)', '달빛탑 1299', '달빛탑 1677 외 완', '달빛탑完',
+      '달빛탑 1-200화 (完) [현판] 2026.03.26', '달빛탑 1-325 외전 1-10 完', '달빛탑 0-447 완[19＋／edit]', '달빛탑 1-225 1부 완결', '달빛탑 1-226회 完', '달빛탑 (완)', '달빛탑 [합본]', '달빛탑 1부', '[19][필명] 달빛탑 001-189 完', 'E-달빛탑 1-550화 완결', '달빛탑 1-325 완결 @가상작가', '달빛탑 218화 완 ai번역)'] };
+    const badS = strip.달빛탑.filter(t => CT(t) !== '달빛탑').map(t => t + '→' + CT(t));
+    check('[검색어] 회차·권수·완결·꼬리표 27가지 모양 제거', !badS.length, badS.join(' / '));
+    const same = ['소설 2-3반 이야기', '18-19세기 소설', '가상기계 1991', '사이버도시 2077', '회귀 3회차', '100층의 1인', 'F-22 이야기', '24-7 근무', '제목 3권 이야기', 'E-스포츠의 신', '[1-325]', '완', '1987', '달빛탑 2부', '달빛탑 [개정판]', '멸망한 왕국 ~300년 후의 인생'];
+    const badK = same.filter(t => CT(t) !== t).map(t => t + '→' + CT(t));
+    check('[검색어] 본제목의 숫자·부제·연도·2부는 그대로', !badK.length && CT('가상기계 1991 1-227 완결') === '가상기계 1991' && CT('이-탑은-높습니다-1-342화-완결') === '이 탑은 높습니다', badK.join(' / '));
+
+    const c = sandbox('convert.js', ['mergeBatchBook', 'batchBookLine', 'batchBookCounts']);
+    const M = vm.runInContext('mergeBatchBook', c), L = vm.runInContext('batchBookLine', c), N = vm.runInContext('batchBookCounts', c);
+    const info = { source: '리디', author: '가', genres: ['판타지', '회귀'], desc: '소개\n글' };
+    const a1 = M({ title: 'T' }, '', info), a2 = M(a1, '가', { source: '문피아', author: '나', genres: [], desc: '' }), a3 = M({}, '원래', info);
+    check('[일괄 책정보] 빈 작가만 채움 · 다시 고르면 자동으로 넣은 값만 교체(없는 값은 비움) · 적혀 있던 작가는 그대로', a1.title === 'T' && a1.author === '가' && a1.desc === '소개\n글' && a1.book.state === 'ok' && a2.author === '나' && a2.desc === '' && a2.genres.length === 0 && a3.author === undefined && a3.genres.length === 2, JSON.stringify([a1, a2, a3]));
+    check('[일괄 책정보] 목록 줄: 출처·장르·소개 / 직접 고르기 / 없음 / 응답 없음', L(a1) === '리디 · 판타지, 회귀 · 소개 글' && /직접/.test(L({ book: { state: 'pick' } })) && /못 찾/.test(L({ book: { state: 'none' } })) && /응답/.test(L({ book: { state: 'error' } })) && L({}) === '');
+    check('[일괄 책정보] 개수: 아직·응답 없음은 자동 대상, 애매·없음은 직접 대상', JSON.stringify(N([{}, undefined, { book: { state: 'error' } }, { book: { state: 'ok' } }, { book: { state: 'pick' } }, { book: { state: 'none' } }])) === JSON.stringify({ auto: [0, 1, 2], pick: [4, 5], ok: [3] }));
+
+    const mk = (title, author) => ({ title, author, source: '리디', desc: 'd', genres: [] });
+    const run = async (items, miss, t, au) => { const x = sandbox('cover-search.js', ['bookTitleKey', 'sortBookItems', 'pickExactBook', 'findExactBook', '_BOOK_SOURCE_ORDER'], { _collectBooks: async () => ({ items, miss }), loadBookInfo: async it => it }); const r = await vm.runInContext('findExactBook', x)(t, au); return r.state + (r.hit ? ':' + r.hit.author : ''); };
+    const got = [await run([mk('달빛탑', '가')], [], '달빛탑', ''), await run([mk('달빛탑', '가'), mk('달빛탑', '나')], [], '달빛탑', ''), await run([mk('달빛탑', '가'), mk('달빛탑', '나')], [], '달빛탑', '나'), await run([mk('달빛탑 외전', '가')], [], '달빛탑', ''), await run([], [], '달빛탑', ''), await run([], ['리디'], '달빛탑', '')];
+    check('[일괄 책정보] 제목·작가가 확실할 때만 자동 · 애매하면 직접 · 사이트가 응답하지 않으면 없음으로 단정하지 않음', got.join() === 'ok:가,pick,ok:나,pick,none,error', got.join());
+    const h = readRoot('index.html'), ui = readRoot('ui-state.js'), cs = readRoot('cover-search.js');
+    check('[일괄 책정보] 단추·위임·고르기 창', /id="batchBookBtn"[^>]*data-action="findBatchBookInfo" hidden/.test(h) && /id="batchBookPickBtn"[^>]*data-action="pickBatchBooks" hidden/.test(h) && /findBatchBookInfo: \(\)/.test(ui) && /pickBatchBooks: \(\)/.test(ui) && /pickBatchBook: \(el\)/.test(ui) && /batchinfo/.test(cs));
+  } catch (e) { check('[일괄 책정보] 실행', false, String(e && e.stack || e).slice(0, 300)); }
   // ── Phase 56 — TXT→EPUB 맞춤법: 기본 켜짐 · 변환 화면 스위치 · 결과 표시 ──
   try {
     const els = {}, mk = id => (els[id] = els[id] || { id, checked: id === 'optSpellFix', value: '', hidden: false });

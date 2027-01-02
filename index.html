@@ -479,6 +479,9 @@
         <button type="button" id="batchFilterBtn" class="btn btn-ghost btn-sm" data-action="toggleBatchIssueFilter" aria-pressed="false" aria-controls="batchList" hidden>확인 필요만</button>
         <button type="button" id="batchIssueBtn" class="btn btn-ghost btn-sm" data-action="focusBatchIssue" hidden>확인 필요한 파일 보기</button>
         <button type="button" id="batchCoverBtn" class="btn btn-ghost btn-sm" data-action="findMissingBatchCovers" hidden>표지 없는 파일 찾기</button>
+        <!-- ★ Phase 57: 책 정보(작가·장르·소개) 한꺼번에 — 확실한 작품만 자동, 나머지는 직접 고르기 -->
+        <button type="button" id="batchBookBtn" class="btn btn-ghost btn-sm" data-action="findBatchBookInfo" hidden>책 정보 찾기</button>
+        <button type="button" id="batchBookPickBtn" class="btn btn-ghost btn-sm" data-action="pickBatchBooks" hidden>책 정보 직접 고르기</button>
       </span>
     </div>
     <div id="batchList"></div>

@@ -1090,6 +1090,10 @@ body.modal-open .page-tabs{
 .batch-check[data-state="fail"],.batch-check[data-state="error"]{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
 .batch-check-note{font-size:var(--fs-xs);color:var(--text2);line-height:1.5;margin-top:3px;overflow-wrap:anywhere}
 .batch-check-note[data-state="warn"],.batch-check-note[data-state="fail"],.batch-check-note[data-state="error"]{color:var(--text)}
+/* ★ Phase 57: 일괄 변환 책 정보 한 줄 */
+.batch-book{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:var(--fs-xs);color:var(--text2)}
+.batch-book-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.batch-book .batch-toc-btn{flex-shrink:0}
 /* ★ Phase 37: 확인 패널 '확인할 줄' — 누를 수 있는 줄(button)과 정보만 있는 줄(div) */
 .batch-issue-sec{margin:8px 0;padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-xs)}
 .batch-issue-head{font-size:var(--fs-xs);font-weight:700;color:var(--text);margin-bottom:4px}
