@@ -19,10 +19,10 @@
 //   복구: 이전 SW 때문에 화면이 하나도 열리지 못한 상태라면 새 SW가 대기 없이 바로 활성화
 //   CACHE_VERSION 해시에는 sw.js 자체 코드도 포함(stamp-sw.js) → SW 로직만 바뀌어도 새 캐시 이름
 // ════════════════════════════════════════════════
-const CACHE_VERSION = 'h-2f3c2a947c438502';
+const CACHE_VERSION = 'h-344f880272ce5afb';
 const CACHE_NAME = 'novelepub-' + CACHE_VERSION;
 // ★ Phase 67: js·css 내용 해시 (npm run stamp가 기록) — 받은 파일이 정말 이 버전인지 확인
-const CODE_HASH = 'c-115ca8586285814b';
+const CODE_HASH = 'c-943cb627a1d9b073';
 
 // 해시 대상이자 프리캐시 목록 — 로컬 자원만 ('./'는 index.html과 같은 문서)
 const CORE_ASSETS = [
