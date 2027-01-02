@@ -2740,6 +2740,26 @@ async function main(){
     const same = ['소설 2-3반 이야기', '18-19세기 소설', '가상기계 1991', '사이버도시 2077', '회귀 3회차', '100층의 1인', 'F-22 이야기', '24-7 근무', '제목 3권 이야기', 'E-스포츠의 신', '[1-325]', '완', '1987', '달빛탑 2부', '달빛탑 [개정판]', '멸망한 왕국 ~300년 후의 인생'];
     const badK = same.filter(t => CT(t) !== t).map(t => t + '→' + CT(t));
     check('[검색어] 본제목의 숫자·부제·연도·2부는 그대로', !badK.length && CT('가상기계 1991 1-227 완결') === '가상기계 1991' && CT('이-탑은-높습니다-1-342화-완결') === '이 탑은 높습니다', badK.join(' / '));
+    // ★ Phase 67: 앞의 '19' 꼬리표
+    const pre = { '대뜸 사생아로 착각받았다': ['19_대뜸_사생아로_착각받았다_0-188_완결', '19 대뜸 사생아로 착각받았다 0-188 완결', '19 [필명] 대뜸 사생아로 착각받았다 완'], '19금 동인지의 주인공': ['19금 동인지의 주인공 1-180화'], '19 세기의 마법사': ['19 세기의 마법사 1-10 완'], '19 살 헌터': ['19 살 헌터'], '19': ['19 1-100 완'] };
+    const badP = Object.entries(pre).flatMap(([want, ts]) => ts.filter(t => CT(t) !== want).map(t => t + '→' + CT(t)));
+    check("[검색어] 앞에 붙은 '19' 꼬리표 제거 · '19금'·'19 세기'로 시작하는 본제목은 그대로", !badP.length, badP.join(' / '));
+    // ★ Phase 67: 배포가 퍼지는 중 이전 파일이 섞이면 새 버전으로 저장하지 않음
+    {
+      const st = require('./stamp-sw.js'), src = readRoot('sw.js');
+      const install = async pick => {
+        const on = {}, store = new Map(); let round = 0, deleted = 0;
+        const cache = { put: async (u, r) => { store.set(u, r); }, match: async u => store.get(u)?.clone() };
+        const x = vm.createContext({ self: { addEventListener: (t, f) => { on[t] = f; }, location: { origin: 'https://x' }, clients: { matchAll: async () => [1] }, skipWaiting: async () => {} },
+          caches: { open: async () => cache, delete: async () => { deleted++; store.clear(); } }, Request: class { constructor(u) { this.url = u; } }, Response, Blob, URL, TextEncoder, crypto: require('crypto').webcrypto, console: { warn() {} },
+          setTimeout: f => { round++; setImmediate(f); }, fetch: async r => { const f = r.url === './' ? './index.html' : r.url, b = fs.readFileSync(path.join(ROOT, f)); return new Response(pick(f, round) ? Buffer.concat([Buffer.from('/*이전*/'), b]) : b); } });
+        vm.runInContext(src, x); let p; on.install({ waitUntil: v => { p = v; } });
+        const ok = await p.then(() => true, () => false); return [ok, round, deleted, store.size > 0].join();
+      };
+      const I = [await install(() => false), await install((f, n) => f === './cover-search.js' && n < 2), await install(f => f === './cover-search.js'), await install(f => f === './index.html')];
+      check('[SW] 파일이 섞이면 기다렸다 다시 받고 · 끝내 안 맞으면 이전 버전 유지 · 호스팅이 HTML에 덧붙인 것은 허용', I[0] === 'true,0,0,true' && I[1] === 'true,2,0,true' && /^false,\d,1,false$/.test(I[2]) && I[3] === 'true,0,0,true', I.join(' | '));
+      check('[SW] CODE_HASH = js·css 내용 해시 (다르면 npm run stamp)', typeof st.codeHash === 'function' && (src.match(/const CODE_HASH = '([^']+)'/) || [])[1] === st.codeHash(src));
+    }
 
     const c = sandbox('convert.js', ['mergeBatchBook', 'batchBookLine', 'batchBookCounts']);
     const M = vm.runInContext('mergeBatchBook', c), L = vm.runInContext('batchBookLine', c), N = vm.runInContext('batchBookCounts', c);

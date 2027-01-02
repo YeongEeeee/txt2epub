@@ -24,6 +24,15 @@ function coreAssets(swSrc){
     .map(u => u.replace(/^\.\//, ''));
 }
 
+// ★ Phase 67: js·css만의 해시 — sw.js가 설치할 때 받은 파일과 비교 (sw.js의 _codeHash와 같은 계산)
+function codeHash(swSrc = fs.readFileSync(SW, 'utf8')){
+  const h = crypto.createHash('sha256');
+  for(const rel of coreAssets(swSrc).filter(f => /\.(?:js|css)$/.test(f))){
+    h.update(rel + '\0' + fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n') + '\0');
+  }
+  return 'c-' + h.digest('hex').slice(0, 16);
+}
+
 function assetHash(swSrc = fs.readFileSync(SW, 'utf8')){
   const h = crypto.createHash('sha256');
   for(const rel of coreAssets(swSrc)){
@@ -42,13 +51,14 @@ function currentVersion(swSrc = fs.readFileSync(SW, 'utf8')){
   return (swSrc.match(/const CACHE_VERSION = '([^']+)';/) || [])[1] || '';
 }
 
-module.exports = { assetHash, currentVersion, coreAssets };
+module.exports = { assetHash, codeHash, currentVersion, coreAssets };
 
 if(require.main === module){
-  const src = fs.readFileSync(SW, 'utf8');
+  const old = fs.readFileSync(SW, 'utf8');
+  const src = old.replace(/const CODE_HASH = '[^']+';/, `const CODE_HASH = '${codeHash(old)}';`);
   const next = assetHash(src);
   const prev = currentVersion(src);
-  if(prev === next){ console.log('sw.js CACHE_VERSION 최신: ' + next); process.exit(0); }
+  if(prev === next && src === old){ console.log('sw.js CACHE_VERSION 최신: ' + next); process.exit(0); }
   fs.writeFileSync(SW, src.replace(/const CACHE_VERSION = '[^']+';/, `const CACHE_VERSION = '${next}';`));
   console.log(`sw.js CACHE_VERSION 갱신: ${prev} → ${next}`);
 }

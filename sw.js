@@ -19,8 +19,10 @@
 //   복구: 이전 SW 때문에 화면이 하나도 열리지 못한 상태라면 새 SW가 대기 없이 바로 활성화
 //   CACHE_VERSION 해시에는 sw.js 자체 코드도 포함(stamp-sw.js) → SW 로직만 바뀌어도 새 캐시 이름
 // ════════════════════════════════════════════════
-const CACHE_VERSION = 'h-6f9f35e67de82831';
+const CACHE_VERSION = 'h-2f3c2a947c438502';
 const CACHE_NAME = 'novelepub-' + CACHE_VERSION;
+// ★ Phase 67: js·css 내용 해시 (npm run stamp가 기록) — 받은 파일이 정말 이 버전인지 확인
+const CODE_HASH = 'c-115ca8586285814b';
 
 // 해시 대상이자 프리캐시 목록 — 로컬 자원만 ('./'는 index.html과 같은 문서)
 const CORE_ASSETS = [
@@ -62,16 +64,34 @@ async function _plain(resp){
   return new Response(await resp.blob(), { status: resp.status, statusText: resp.statusText, headers: resp.headers });
 }
 
+// ★ Phase 67: 배포가 퍼지는 몇 초 동안은 새 sw.js와 이전 cover-search.js가 함께 올 수 있음
+//   → 그대로 저장하면 버전이 섞인 채 다음 배포까지 굳음. 내용이 안 맞으면 기다렸다 다시 받고, 끝내 안 맞으면 설치 실패(기존 버전 유지)
+//   HTML은 호스팅이 스크립트를 덧붙일 수 있어 비교하지 않고, 코드가 맞은 그 차례에 받은 것을 씀
+const _INSTALL_WAITS = [5000, 10000, 20000];
+async function _codeHash(cache){
+  let s = '';
+  for (const u of CORE_ASSETS) {
+    if (/\.(?:js|css)$/.test(u)) s += u.replace(/^\.\//, '') + '\0' + (await (await cache.match(u)).text()).replace(/\r\n/g, '\n') + '\0';
+  }
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return 'c-' + [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+
 // ── install: 버전 캐시를 한꺼번에 채움 (전부 성공해야 설치 완료 — 실패하면 새 캐시를 지우고 기존 버전 유지) ──
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     try {
-      await Promise.all(CORE_ASSETS.map(async u => {
-        const resp = await fetch(new Request(u, { cache: 'reload' }));
-        if (!resp.ok) throw new Error('프리캐시 실패: ' + u + ' (' + resp.status + ')');
-        await cache.put(u, await _plain(resp));
-      }));
+      for (let i = 0; ; i++) {
+        await Promise.all(CORE_ASSETS.map(async u => {
+          const resp = await fetch(new Request(u, { cache: 'reload' }));
+          if (!resp.ok) throw new Error('프리캐시 실패: ' + u + ' (' + resp.status + ')');
+          await cache.put(u, await _plain(resp));
+        }));
+        if (await _codeHash(cache) === CODE_HASH) break;
+        if (i >= _INSTALL_WAITS.length) throw new Error('배포가 끝나지 않아 파일 버전이 섞임');
+        await new Promise(r => setTimeout(r, _INSTALL_WAITS[i]));
+      }
     } catch (err) {
       await caches.delete(CACHE_NAME);
       throw err;
