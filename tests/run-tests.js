@@ -863,7 +863,7 @@ async function main(){
   // ── 10. Phase 15 — 성능·보안 ──
   {
     const read = readRoot;
-    const APP_JS = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const APP_JS = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'epub-batch.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const srcs = Object.fromEntries(APP_JS.map(f => [f, read(f)]));
     const html = read('index.html'), eg = srcs['epub-gen.js'], conv = srcs['convert.js'], ui = srcs['ui-state.js'], st = srcs['settings.js'];
 
@@ -972,7 +972,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), ui = read('ui-state.js'), conv = read('convert.js'), core = read('core.js'), css = read('style.css');
-    const allJs = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'].map(read).join('\n');
+    const allJs = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'epub-batch.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'].map(read).join('\n');
     // 12-1. 변환 진행 상태 — S.converting 단일 소스
     check('[상태] S 초기 상태에 converting:false', /converting:false,/.test(core));
     check('[상태] 모듈 변수 _convertRunning 제거 → S.converting 사용', !/_convertRunning/.test(allJs) && /if\(S\.converting\)\{Toast\.info/.test(conv) && (conv.match(/S\.converting=false;/g) || []).length >= 2);
@@ -1017,7 +1017,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), core = read('core.js'), css = read('style.css');
-    const jsFiles = ['spell.js', 'parser.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const jsFiles = ['spell.js', 'parser.js', 'epub-audit.js', 'epub-folder.js', 'epub-batch.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const allJs = jsFiles.map(read).join('\n');
     // 13-1. 헬퍼 동작 — hidden 토글 + 남은 인라인 display 정리 + 요소 없음 안전
     const H = sandbox('core.js', ['setShown']);
@@ -1077,7 +1077,7 @@ async function main(){
   {
     const read = readRoot;
     const html = read('index.html'), css = read('style.css'), hdr = read('_headers');
-    const pageJs = ['spell.js', 'parser.js', 'epub-audit.js', 'epub-folder.js', 'convert.js', 'edit.js', 'ui-state.js', 'settings.js', 'cover-search.js', 'core.js', 'main.js'];
+    const pageJs = ['spell.js', 'parser.js', 'epub-audit.js', 'epub-folder.js', 'epub-batch.js', 'convert.js', 'edit.js', 'ui-state.js', 'settings.js', 'cover-search.js', 'core.js', 'main.js'];
     const src = Object.fromEntries(pageJs.map(f => [f, read(f)]));
     const allJs = Object.values(src).join('\n');
     // 15-1. 화면에 들어가는 마크업에 style 속성 없음 (EPUB 파일 내용의 <style>은 페이지가 아니라 ZIP에 기록 — 대상 아님)
@@ -1471,7 +1471,7 @@ async function main(){
     // 22-1. 스크립트: theme-boot.js만 동기(head), 나머지는 defer + 원래 실행 순서 유지
     const tags = [...html.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)].map(m => ({ src: m[1], attrs: m[2] }));
     const order = tags.map(t => t.src);
-    check('[정제2] 스크립트 순서 유지', JSON.stringify(order) === JSON.stringify(['theme-boot.js', 'lib/jszip.min.js', 'spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js']), order.join(','));
+    check('[정제2] 스크립트 순서 유지', JSON.stringify(order) === JSON.stringify(['theme-boot.js', 'lib/jszip.min.js', 'spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'epub-batch.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js']), order.join(','));
     check('[정제2] theme-boot.js 외 전부 defer', tags.filter(t => t.src !== 'theme-boot.js').every(t => /\bdefer\b/.test(t.attrs)) && !/\bdefer\b/.test(tags[0].attrs));
     const head = html.slice(0, html.indexOf('</head>'));
     check('[정제2] theme-boot.js는 <head>, style.css 뒤', head.indexOf('<script src="theme-boot.js">') > head.indexOf('href="style.css"') && head.includes('<script src="theme-boot.js">'));
@@ -1517,7 +1517,7 @@ async function main(){
   {
     const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const html = read('index.html'), css = read('style.css'), core = read('core.js'), ui = read('ui-state.js'), parser = read('parser.js');
-    const jsFiles = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
+    const jsFiles = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'epub-batch.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js'];
     const allJs = jsFiles.map(read).join('\n');
     // 23-1. 정적 지표 — tests/measure-design.js와 같은 계산 (기준선 dfd847b: 색 22회·반경 4종·그림자 33종·무한 11·화면 이모지 218·cssText 73)
     let m = null;
@@ -2068,7 +2068,7 @@ async function main(){
     check('[간격기본] 전체 초기화도 마지막 선택', /_bStore\.set\(\{batchSplit:\{enabled:_batchSplitPref\(\),template:'\{N\}화'\}\}\)/.test(cv) && !/batchSplit:\{enabled:false/.test(cv + co));
     // 32-4. 최종 검토 수정
     const ps0 = () => read('parser.js');
-    const appJs = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
+    const appJs = ['spell.js', 'parser.js', 'epub-gen.js', 'epub-audit.js', 'epub-folder.js', 'epub-batch.js', 'core.js', 'settings.js', 'cover-search.js', 'convert.js', 'edit.js', 'ui-state.js', 'main.js', 'worker.js'];
     const lb = appJs.filter(f => /\(\?<[=!]/.test(read(f)));
     check('[맞춤법] Safari 15 — 앱 JS에 정규식 lookbehind 없음 (16.4 미만은 그 파일 전체 구문 오류)', lb.length === 0, lb.join(','));
     const fp2 = ['지역활동에 참여했다.', '무역활동이 활발했다.', '지역활성화 정책.', '죽이지는 않되, 고통은 주어라.', '먹지도 않되 마시지도 않는다.', '하진 않되 지켜보거라.', '라울께 보고했다.', '가을께 돌아오겠다.', '마을께 다다랐다.', '열 살께 일이다.'];
@@ -2264,7 +2264,7 @@ async function main(){
       check('[일괄EPUB] 목록 자리 · 초기화 버튼', /<div id="batchEpubSec" hidden>[\s\S]*?<div id="batchEpubList"><\/div>/.test(hB) && /data-action="resetBatchEpub"/.test(hB) && /resetBatchEpub:/.test(uB));
       check('[일괄EPUB] 상태 초기값', /epubFiles:\[\], epubAudit:\{\}, failedEpubIdx:\[\]/.test(coB));
       check('[일괄EPUB] TXT 드롭 경로가 EPUB을 나눠 받음 · TXT 목록은 그대로', /const epubs=_all\.filter\(f=>\/\\\.epub\$\/i\.test\(f\?\.name\|\|''\)\);\n  if\(epubs\.length\) handleBatchEpub\(epubs\);/.test(cvB));
-      check('[일괄EPUB] TXT 없이 EPUB만 있어도 시작 · EPUB 루프는 맞춤법 고치기', /if\(!B\.txtFiles\.length&&!\(B\.epubFiles\|\|\[\]\)\.length\)/.test(cvB) && /const r=bookOnly\?\{zip, count:0\}:await fixEpubSpelling\(zip,\{skip:epubAuditOptions\(\)\.skip\}\);/.test(cvB) && /name:batchEpubResultName\(f\.name, 'e'\+i, B\.results\)/.test(cvB));
+      check('[일괄EPUB] TXT 없이 EPUB만 있어도 시작 · EPUB 루프는 맞춤법 고치기', /if\(!B\.txtFiles\.length&&!\(B\.epubFiles\|\|\[\]\)\.length\)/.test(cvB) && /const r=await pool\.run\(f, \{\.\.\.fixOpts,/.test(cvB) && /skip:epubAuditOptions\(\)\.skip/.test(cvB) && /const r=opts\.bookOnly\?\{zip:src, count:0\}:await fixEpubSpelling\(src,/.test(readRoot('epub-batch.js')) && /name:batchEpubResultName\(f\.name, 'e'\+i, B\.results\)/.test(cvB));
       check('[일괄EPUB] 실패한 EPUB도 다시 · 전체 초기화는 EPUB도', /startBatch\(list, elist, \{bookOnly:_batchBookOnly\}\)/.test(cvB) && /resetBatchTxt\(\);resetBatchCover\(\);resetBatchEpub\(\);/.test(cvB));
       check('[일괄EPUB] TXT 반복은 TXT 개수만 (전체 개수 = TXT+EPUB로 돌면 EPUB만 있을 때 멈춤)', /\n    for\(let k=0;k<idxs\.length;k\+\+\)\{\n      const i=idxs\[k\];\n      const f=B\.txtFiles\[i\];/.test(cvB) && !/for\(let k=0;k<total;k\+\+\)/.test(cvB));
       check('[일괄EPUB] 목록이 바뀌면 진행 중 검수 버림', /if\(seq!==_batchEpubSeq\) return;/.test(cvB));
@@ -2590,10 +2590,51 @@ async function main(){
     check('[폴더] 쓰는 도중 실패하면 원본 그대로 (임시 파일 취소)', /꽉 참/.test(x3.msg) && x3.same && x3.log.includes('abort:필펜/작품.epub'), x3.msg + x3.log.join());
     check('[폴더] 그사이 다른 프로그램이 바꾼 파일은 덮어쓰지 않음', /그사이 바뀌어/.test(x4.msg) && !x4.log.length, x4.msg);
     check('[폴더] 저장한 크기가 다르면 원본으로 되돌림', /되돌렸어요/.test(x5.msg) && x5.same, x5.msg);
+    // ── Phase 65 — EPUB 일괄 수정을 여러 Worker로 ──
+    {
+      let m6 = ''; const s6 = await setup(); try { await OW(s6.f0, mkBlob(good), ab, null, 'S', [{ label: '본문 문서가 줄었음', issue: '' }]); } catch (x) { m6 = x.message; }
+      check('[일괄Worker] Worker 검사에서 걸린 결과는 백업·저장하지 않음', /저장 전 검사/.test(m6) && !s6.F.log.length, m6);
+      loadScript(app, 'epub-batch.js');
+      const PS = G('epubPoolSize'), CP = G('createEpubPool');
+      check('[일괄Worker] Worker 수 — 코어 1개 남김 · 최대 4 · 파일 수 이하 · 메모리 적으면 2', eq([PS(3000, 16, 8), PS(3000, 4, 8), PS(3000, 2), PS(3000, 1), PS(2, 16), PS(3000, 16, 2), PS(0, 0)], [4, 3, 1, 1, 2, 2, 1]));
+      const tick = (n = 1) => new Promise(r => setTimeout(r, n));
+      // 가짜 Worker — behave(opts)가 결과·오류·죽음을 정함
+      const stat = { made: 0, now: 0, max: 0, ended: 0 };
+      const mk = behave => () => { stat.made++; const w = { terminate() { stat.ended++; }, postMessage(m) { stat.now++; stat.max = Math.max(stat.max, stat.now); setTimeout(() => { stat.now--; const b = behave(m.file); if (b === 'die') w.onerror?.({ message: '죽음' }); else w.onmessage?.({ data: b instanceof Error ? { id: m.id, error: { name: b.name, message: b.message } } : { id: m.id, result: 'W' + m.file.name } }); }, 2); } }; return w; };
+      const files = Array.from({ length: 9 }, (_, i) => ({ name: 'f' + i, size: 10 }));
+      const all = async (pool, list) => { let n = 0; const out = []; await Promise.all(Array.from({ length: pool.size }, async () => { while (n < list.length) { const i = n++; out[i] = await pool.run(list[i], {}).catch(e => e.name + ':' + e.message); } })); pool.close(); return out; };
+      const main = []; const compute = async f => { main.push(f.name); await tick(); return 'M' + f.name; };
+      const bad = Object.assign(new Error('깨진 ZIP'), { name: 'ZipError' });
+      const r1 = await all(CP(9, { size: 3, compute, makeWorker: mk(f => f.name === 'f4' ? bad : 1) }), files);
+      check('[일괄Worker] Worker 3개 재사용 · 깨진 파일만 실패하고 나머지는 계속 · 끝나면 모두 종료', r1[4] === 'ZipError:깨진 ZIP' && r1.filter(x => /^Wf/.test(x)).length === 8 && stat.made === 3 && stat.max === 3 && stat.ended === 3 && !main.length, JSON.stringify([r1, stat]));
+      const r2 = await all(CP(9, { size: 2, compute, makeWorker: mk(f => f.name === 'f0' ? 'die' : 1) }), files);
+      check('[일괄Worker] Worker가 죽으면 그 파일부터 화면에서 다시 — 빠지는 파일 없음', r2[0] === 'Mf0' && r2.every((x, i) => x === 'Wf' + i || x === 'Mf' + i), JSON.stringify(r2));
+      main.length = 0; const r3 = await all(CP(9, { size: 3, compute, makeWorker: () => { throw new Error('막힘'); } }), files);
+      check('[일괄Worker] Worker를 만들 수 없으면 전부 화면에서', r3.every((x, i) => x === 'Mf' + i) && main.length === 9);
+      Object.assign(stat, { now: 0, max: 0 });
+      const r4 = await all(CP(4, { size: 4, limit: 100, compute, makeWorker: mk(() => 1) }), [60, 60, 500, 30].map((size, i) => ({ name: 'f' + i, size })));
+      check('[일괄Worker] 큰 파일이 겹치지 않게 크기 합 제한 · 한도보다 큰 파일도 혼자 처리', r4.every((x, i) => x === 'Wf' + i) && stat.max < 4, JSON.stringify([r4, stat]));
+      // 실제 계산 — 맞춤법·책 정보·바뀐 것 없음
+      const FX = G('computeEpubFix'), asFile = b => ({ name: 'x.epub', size: b.length, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) });
+      const gen0 = JSZip.prototype.generateAsync;
+      JSZip.prototype.generateAsync = function (o, cb) { return o.type === 'blob' ? gen0.call(this, { ...o, type: 'nodebuffer' }, cb).then(mkBlob) : gen0.call(this, o, cb); };
+      try {
+        const sp = await repack(async o => { const n = Object.keys(o.files).find(x => /chapter_0001/.test(x)); o.file(n, (await o.file(n).async('string')).replace('</body>', '<p>그렇게 됬다.</p></body>')); });
+        const a1 = await FX(asFile(sp), { info: { author: '김 & 작가', genres: ['무협'], desc: '소개 <1>' } });
+        const z1 = await JSZip.loadAsync(a1.blob.buf), t1 = await z1.file(Object.keys(z1.files).find(x => /chapter_0001/.test(x))).async('string');
+        check('[일괄Worker] 계산 결과 — 맞춤법 고침·검사 통과·원본 바이트 그대로 돌려줌', a1.count === 1 && !a1.problems.length && t1.includes('그렇게 됐다.') && Buffer.compare(Buffer.from(a1.bytes), sp) === 0 && a1.opf === await z1.file('OEBPS/content.opf').async('string'), JSON.stringify([a1.count, a1.added, a1.problems]));
+        const a2 = await FX(asFile(sp), { bookOnly: true });
+        check('[일괄Worker] 바꿀 것이 없으면 새 EPUB을 만들지 않음 · 책 정보만 저장이면 맞춤법은 그대로', a2.blob === null && a2.count === 0);
+      } finally { JSZip.prototype.generateAsync = gen0; }
+      const LX = G('_xmlWellFormedLite'), w = b => '<a>' + b + '</a>';
+      check('[저장검사] 간이 XML 검사 — 쓸 수 없는 글자·참조, 본문 ]]>, 주석 안 --', ['x\u0001', 'x\uFFFE', '&#0;', ']]>', '<!-- a -- b -->'].every(b => LX(w(b)) !== null) && LX(w('a &amp; b &#10; <!-- c --> <![CDATA[ x ]]>')) === null);
+      const cvW = readRoot('convert.js');
+      check('[일괄Worker] 저장은 한 권씩 · 새 패키지 문서는 브라우저 검사기로 · 사전 검수는 멈췄다 이어서', /saveInTurn\(\(\)=>overwriteFolderEpub\(/.test(cvW) && /_xmlParseErrorDefault\(r\.opf\)/.test(cvW) && /_batchEpubSeq\+\+; {9}\/\/ ★ Phase 65/.test(cvW) && /const st=ended\?null:/.test(cvW));
+    }
     const TR = G('trimEpubBackups'), bk = (at, size) => ({ at, blob: { size } });
     check('[백업] 최근 5개 · 용량 안에서 · 방금 것은 항상 남김', TR([1, 2, 3, 4, 5, 6].map(n => bk(n, 1))).map(x => x.at).join() === '6,5,4,3,2' && TR([bk(1, 60), bk(2, 60), bk(3, 500)], 5, 100).map(x => x.at).join() === '3');
     const cvF = readRoot('convert.js'), hF = readRoot('index.html'), uF = readRoot('ui-state.js');
-    check('[폴더] 연결 — 시작 전 확인·권한 · 원본 자리 저장 · ZIP 결과도 검사 · 버튼·백업 목록', /await ensureFolderPermission\(inFolder\)/.test(cvF) && /await overwriteFolderEpub\(f, blob, srcBytes, zip, backupStamp\)/.test(cvF) && /const bad=await checkEpubResult\(blob, zip,/.test(cvF) && /id="batchFolderRow" hidden/.test(hF) && /id="epubBackupBox" hidden/.test(hF) && ['openEpubFolder', 'restoreEpubBackup', 'clearEpubBackups'].every(n => uF.includes(n + ':')));
+    check('[폴더] 연결 — 시작 전 확인·권한 · 원본 자리 저장 · ZIP 결과도 검사 · 버튼·백업 목록', /await ensureFolderPermission\(inFolder\)/.test(cvF) && /overwriteFolderEpub\(f, r\.blob, r\.bytes, null, backupStamp, problems\)/.test(cvF) && /if\(problems\.length\) throw new Error\('저장 전 검사에서 막았어요/.test(cvF) && /const problems=await checkEpubResult\(blob, src,/.test(readRoot('epub-batch.js')) && /id="batchFolderRow" hidden/.test(hF) && /id="epubBackupBox" hidden/.test(hF) && ['openEpubFolder', 'restoreEpubBackup', 'clearEpubBackups'].every(n => uF.includes(n + ':')));
     // ── Phase 58 — EPUB 책 정보: 비어 있는 작가·장르·소개만 채움 ──
     {
       const RO = G('readOpfBook'), WO = G('writeOpfBook'), info = { author: '새<작가>', genres: ['판타지', 'R&B'], desc: '소개 $& 글\n둘째 줄' };
@@ -2618,7 +2659,7 @@ async function main(){
       check('[EPUB책정보] 저장됨·이미 있음·읽기 실패는 다시 찾지 않음 · 저장 대상은 찾은 것만', JSON.stringify(N(['ok', 'saved', 'full', 'bad', 'pick', 'error'].map(state => ({ book: { state } })))) === JSON.stringify({ auto: [5], pick: [4], ok: [0] }));
       const QR = vm.runInContext('resumeQueue', sandbox('convert.js', ['resumeQueue']));
       check('[EPUB책정보] 직접 고르기는 마지막으로 본 다음부터', QR([1, 4, 7], 4).join() === '7,1,4' && QR([1, 4, 7], -1).join() === '1,4,7');
-      check('[EPUB책정보] 화면·연결: 단추 셋 · 저장은 맞춤법 없이 · 변환하면 함께', ['findEpubBookInfo', 'pickEpubBooks', 'saveEpubBookInfo'].every(n => new RegExp('data-action="' + n + '" hidden').test(hF) && uF.includes(n + ': ()')) && /pickEpubBook: \(el\)/.test(uF) && /bookOnly:true/.test(cvF) && /addEpubBook\(/.test(cvF));
+      check('[EPUB책정보] 화면·연결: 단추 셋 · 저장은 맞춤법 없이 · 변환하면 함께', ['findEpubBookInfo', 'pickEpubBooks', 'saveEpubBookInfo'].every(n => new RegExp('data-action="' + n + '" hidden').test(hF) && uF.includes(n + ': ()')) && /pickEpubBook: \(el\)/.test(uF) && /bookOnly:true/.test(cvF) && /addEpubBook\(/.test(readRoot('epub-batch.js')) && /info:hasBook\?\{author:own\.author/.test(cvF));
     }
     app.JSZip = JSZip;
   } catch (e) {

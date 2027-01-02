@@ -994,15 +994,17 @@ async function buildEpub(params, onProgress, opts={}){
 // 가벼운 XML 형식 검사 — 태그 짝·중첩·속성 따옴표·엔티티·루트 1개 (DTD 내부 부분집합은 미지원)
 function _xmlWellFormedLite(text){
   const s=String(text||'');
+  // ★ Phase 65: 일괄 수정 Worker의 저장 전 검사에도 쓰임 — XML에 쓸 수 없는 글자·참조도 오류로
+  if(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(s)) return 'XML에 쓸 수 없는 글자';
   const stack=[]; let roots=0, i=0;
-  const ENT=/^&(?:lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);/;
+  const ENT=/^&(?:lt|gt|amp|quot|apos|#(?!0+;)\d+|#x(?!0+;)[0-9a-fA-F]+);/;
   const textOk=t=>{ let k=t.indexOf('&'); while(k>=0){ if(!ENT.test(t.slice(k,k+12))) return '잘못된 엔티티 '+t.slice(k,k+10); k=t.indexOf('&',k+1); } return t.indexOf('<')>=0?'이스케이프 안 된 <':null; };
   while(i<s.length){
     const lt=s.indexOf('<',i);
     const txt=lt<0?s.slice(i):s.slice(i,lt);
-    if(txt.trim()){ if(!stack.length) return '루트 밖 글자'; const e=textOk(txt); if(e) return e; }
+    if(txt.trim()){ if(!stack.length) return '루트 밖 글자'; if(txt.includes(']]>')) return '본문에 ]]>'; const e=textOk(txt); if(e) return e; }
     if(lt<0) break;
-    if(s.startsWith('<!--',lt)){ const e=s.indexOf('-->',lt+4); if(e<0) return '닫히지 않은 주석'; i=e+3; continue; }
+    if(s.startsWith('<!--',lt)){ const e=s.indexOf('-->',lt+4); if(e<0) return '닫히지 않은 주석'; if(s.slice(lt+4,e).includes('--')) return '주석 안의 --'; i=e+3; continue; }
     if(s.startsWith('<![CDATA[',lt)){ const e=s.indexOf(']]>',lt); if(e<0) return '닫히지 않은 CDATA'; i=e+3; continue; }
     if(s.startsWith('<?',lt)){ const e=s.indexOf('?>',lt); if(e<0) return '닫히지 않은 처리 명령'; i=e+2; continue; }
     if(s.startsWith('<!',lt)){ const e=s.indexOf('>',lt); if(e<0) return '닫히지 않은 선언'; i=e+1; continue; }

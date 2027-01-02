@@ -311,6 +311,7 @@ index.html      — 단일 페이지 SPA 마크업 (1,302줄)
 ├── epub-gen.js — EPUB3 생성 엔진, Blob Worker 격리(parser.js 렌더링 함수 toString 이식), 계층 nav/ncx (564줄)
 ├── epub-audit.js — EPUB 검수: 목차·챕터·깨진 글자·구조 확인, 맞춤법 고친 EPUB, 검수 카드 (518줄) — Phase 42
 ├── epub-folder.js — 원본 덮어쓰기: 폴더째 저장·백업·저장 전 구조 검사 — Phase 45
+├── epub-batch.js  — EPUB 일괄 수정을 여러 Worker로 나눠 처리 (계산만, 저장은 화면에서 한 권씩) — Phase 65
 ├── main.js     — 부트스트랩: JSZip 로드 가드, 필수 심볼 점검, SW 등록·업데이트 배너
 ├── theme-boot.js — 저장된 테마·스킨을 첫 화면 전에 적용 (<head> 동기, 나머지 스크립트는 모두 defer) — Phase 31
 ├── worker.js   — 5MB+ 파일 인코딩 감지·디코딩 전담 Web Worker (129줄, 챕터 파싱 없음)
@@ -583,6 +584,7 @@ npm run test:update  # 패턴 감지를 '의도적으로' 바꿨을 때만 golde
 | EPUB 구조 | `container.xml` 네임스페이스, `dcterms:modified`, 출판사·시리즈 메타, nav/ncx 중첩·빈 제목 없음·playOrder, 표지·삽화 |
 | 배포·보안 정적 검사 | SW 프리캐시가 `index.html`의 로컬 자원 전부 포함, 캐시 버전은 `sw.js` 한 곳, 외부 Cache-first는 정적 자원만, 전역 단축키 핸들러 1개, 제목이 들어가는 툴팁·Toast의 HTML 정화 |
 | v3 이식 (16) | `[N] 제목`·`N - 제목`·`N: 제목`·`제N막` × 빈 줄 유무 30화 + 본문 잡음 오탐 0, 전각 공백 제목, 간격 분할(제목 줄 정렬·템플릿·Zero-Loss·첫 화 1줄·단조 증가·경계 케이스·화수 추정) |
+| Phase 65 (10) | EPUB 일괄 수정 Worker — 나눠 처리·재사용·종료, 깨진 파일·죽은 Worker·Worker 불가, 크기 합 제한, 계산 결과, 간이 XML 검사 보강 |
 | Phase 64 (6) | 큰 EPUB 열기 — 맞춤법 집계 나눠 처리(결과 동일) · 원문은 필요할 때 한 번만 추출 · 다른 EPUB을 열면 이전 원문 버림 |
 | Phase 63 (3) | EPUB 복제 — 바뀌지 않은 파일은 다시 압축하지 않음 · 무압축 이미지 유지 · 원본 zip 불변 |
 | Phase 62 (6) | 찾은 책 정보 저장해 두기(사이트 재조회 없음) · 제목이 다른 후보 숨기기 |

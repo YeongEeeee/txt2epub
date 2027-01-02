@@ -133,12 +133,13 @@ async function _backupToFolder(entry, stamp, bytes){
 }
 // 폴더에서 연 EPUB 1개를 원본 자리에 저장 → 새 File (목록의 파일을 이것으로 바꿔야 다시 변환할 수 있음)
 //   bytes: 고치기 전에 읽어 둔 원본 ArrayBuffer · srcZip: 그 원본의 JSZip
-async function overwriteFolderEpub(file, blob, bytes, srcZip, stamp){
+//   checked: 이미 끝낸 저장 전 검사 결과(문제 목록) — 일괄 처리는 Worker에서 검사함. 없으면 여기서 검사
+async function overwriteFolderEpub(file, blob, bytes, srcZip, stamp, checked){
   const entry=epubFolderEntry(file);
   if(!entry) throw new Error('폴더에서 연 파일이 아니에요');
   const now=await entry.handle.getFile();
   if(now.size!==file.size||now.lastModified!==file.lastModified) throw new Error('파일이 그사이 바뀌어 저장하지 않았어요 — 폴더를 다시 열어 주세요');
-  const problems=await checkEpubResult(blob, srcZip, new Uint8Array(bytes.slice(0,128)));
+  const problems=Array.isArray(checked)?checked:await checkEpubResult(blob, srcZip, new Uint8Array(bytes.slice(0,128)));
   if(problems.length) throw new Error('저장 전 검사에서 막았어요 (원본 그대로): '+epubProblemText(problems));
   try{ await _backupToFolder(entry, stamp, bytes); }
   catch(e){ throw new Error('백업하지 못해 저장하지 않았어요 (원본 그대로): '+(e?.message||e)); }
