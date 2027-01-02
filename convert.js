@@ -4980,6 +4980,7 @@ function resetEditEpub(){
   renderEditIllTags();
   typeof clearEditResults==='function'&&clearEditResults();   // ★ Phase 44
   typeof resetDirectEditToc==='function'&&resetDirectEditToc();
+  typeof clearEpubRawText==='function'&&clearEpubRawText();   // ★ Phase 64
   typeof clearEditEpubAudit==='function'&&clearEditEpubAudit();   // ★ EPUB 검수 카드
 }
 async function resetEditAll(){

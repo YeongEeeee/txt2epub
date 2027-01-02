@@ -236,23 +236,16 @@ async function readEpubModel(zip){
   };
 }
 
-// ── 검수 (순수) ──
-// 반환: {spell:{count, words, samples}, toc:{none, notInToc, order, mismatch, missing, dups, navNcxDiff, broken},
-//        chapters:{empty, short, same}, broken:[{doc,count,sample}], issues}
-//   인덱스: notInToc·empty·short·same·broken.doc = docs 인덱스 / order·mismatch.tocIdx·toc.broken = 목차 항목 인덱스
-function auditEpubModel(model, opts={}){
-  const threshold=opts.threshold>0?opts.threshold:50;
+// 맞춤법 집계기 — scan(문서, 번호)을 문서마다 부르고 spell·review를 읽음
+// ★ Phase 64: auditEpubModel에서 분리 — auditEpubZip은 사이사이 화면에 양보하며 부름 (이전: 전체 문서를 한 번에 → 1,000챕터에서 화면이 멈춤)
+function _audSpellScanner(opts={}){
   const skip=opts.skipSet||(typeof _resolveSpellSkip==='function'?_resolveSpellSkip(opts.skip||[]):new Set());
-  const docs=model?.docs||[], items=model?.toc?.items||[];
-  const docIdx=new Map(docs.map((d,i)=>[d.path,i]));
-  const isPicture=d=>d.len<20&&d.hasImg;
-
   // 맞춤법 — 고치기와 같은 경로로 셈 (편집 탭 '고쳐서 받기' 결과와 숫자가 같도록)
   const spell={count:0, words:{}, samples:{}};
   // ★ Phase 45: 문맥을 봐야 아는 표현 — 고치지 않고 따로 셈 (확인할 항목 수에는 넣지 않음)
   const review={count:0, words:{}, samples:{}};
   const canReview=typeof reviewSpellingLine==='function', rvSkip=new Set(opts.skip||[]);
-  docs.forEach((d,i)=>{
+  const scan=(d,i)=>{
     if(d.html==null) return;
     _audFixXhtml(d.html, skip, (label, seg)=>{
       spell.count++;
@@ -270,7 +263,24 @@ function auditEpubModel(model, opts={}){
         }
       }
     }:null);
-  });
+  };
+  return {scan, spell, review};
+}
+
+// ── 검수 (순수) ──
+// 반환: {spell:{count, words, samples}, toc:{none, notInToc, order, mismatch, missing, dups, navNcxDiff, broken},
+//        chapters:{empty, short, same}, broken:[{doc,count,sample}], issues}
+//   인덱스: notInToc·empty·short·same·broken.doc = docs 인덱스 / order·mismatch.tocIdx·toc.broken = 목차 항목 인덱스
+function auditEpubModel(model, opts={}){
+  const threshold=opts.threshold>0?opts.threshold:50;
+  const docs=model?.docs||[], items=model?.toc?.items||[];
+  const docIdx=new Map(docs.map((d,i)=>[d.path,i]));
+  const isPicture=d=>d.len<20&&d.hasImg;
+
+  // 맞춤법 — 미리 센 결과(opts.spellScan)가 있으면 그대로 씀
+  const sc=opts.spellScan||_audSpellScanner(opts);
+  if(!opts.spellScan) docs.forEach(sc.scan);
+  const {spell, review}=sc;
 
   // 목차
   const toc={none:!items.length, notInToc:[], order:[], mismatch:[], missing:[], dups:[], navNcxDiff:null, broken:[]};
@@ -341,7 +351,13 @@ const _AUD_EPUB3_ONLY_RX=/package version이 3\.0|dcterms:modified|properties="n
 //   opts: {threshold, skip:[표기], validate:{...validateEpubZip opts}}
 async function auditEpubZip(zip, head, opts={}){
   const model=await readEpubModel(zip);
-  const result=auditEpubModel(model, opts);
+  const spellScan=_audSpellScanner(opts);
+  let t=Date.now();
+  for(let i=0;i<model.docs.length;i++){
+    spellScan.scan(model.docs[i], i);
+    if(typeof yieldToMain==='function'&&Date.now()-t>12){ await yieldToMain(); t=Date.now(); }   // 문서 수가 아니라 걸린 시간으로 — 느린 기기에서도 짧게
+  }
+  const result=auditEpubModel(model, {...opts, spellScan});
   let structure=null;
   if(head&&typeof validateEpubZip==='function'){
     try{ structure=await validateEpubZip(zip, head, opts.validate||{}); }catch(e){ structure=null; }
@@ -375,12 +391,19 @@ async function _audTouchModified(zip, opfPath){
 }
 
 // 원본을 그대로 옮긴 새 zip — changed(경로→내용)만 바꿈 · mimetype 첫 항목(무압축)
+// ★ Phase 63: 바뀌지 않은 파일은 풀지 않고 압축된 그대로 옮김 (이전: 전부 풀었다가 저장할 때 다시 압축)
+//   JSZip은 압축 방식이 같으면 원래 압축 데이터를 그대로 씀 → 무압축(STORE)으로 든 이미지는 STORE를 지정해 그대로 유지
+//   원본 zip의 항목 객체는 바꾸지 않음 (STORE 지정은 사본에만) — 새 zip에서 file()로 덮어써도 원본은 그대로
 async function _audCopyZip(zip, changed){
   const out=new JSZip();
   out.file('mimetype','application/epub+zip',{compression:'STORE'});
   for(const [name,f] of Object.entries(zip.files)){
     if(f.dir||name==='mimetype') continue;
-    out.file(name, changed?.has(name)?changed.get(name):await f.async('uint8array'));
+    if(changed?.has(name)){ out.file(name, changed.get(name)); continue; }
+    const stored=f._data?.compression?.magic==='\x00\x00';
+    out.files[name]=stored
+      ?Object.assign(Object.create(Object.getPrototypeOf(f)), f, {options:{...f.options, compression:'STORE'}})
+      :f;
   }
   return out;
 }

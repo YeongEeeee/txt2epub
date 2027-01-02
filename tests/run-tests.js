@@ -839,6 +839,7 @@ async function main(){
     // 9-5. TXT 삽입 편집 (edit.js buildInsertedEpub — startEditEpub에서 분리한 순수 함수) → CI epubcheck
     app.JSZip = JSZip;
     const edSrc = read('edit.js');
+    vm.runInContext(extract(read('epub-audit.js'), '_audCopyZip'), app, { filename: 'epub-audit.js:extract' });
     vm.runInContext(['_epubOpfPath', '_touchOpfModified', '_cloneEpubZip', 'findMainNcx', 'findNavXhtml', 'buildInsertedEpub'].map(n => extract(edSrc, n)).join('\n'), app, { filename: 'edit.js:extract' });
     const src = await JSZip.loadAsync(fs.readFileSync(path.join(OUT_DIR, '01_je_n_hwa.epub')));
     const ins = [['삽입 1화', '삽입한 첫 본문.\n* * *\n장면 전환 뒤.'], ['삽입 2화', '삽입한 둘째 본문.']];
@@ -1035,7 +1036,7 @@ async function main(){
     check('[표시] hidden 요소를 getElementById(...).style.display로 전환하는 코드 없음', direct.length === 0, direct.join(','));
     const dynIds = [...allJs.matchAll(/setShown\(document\.getElementById\('([\w-]+)'\)/g)].map(m => m[1]);
     check('[표시] setShown(getElementById(id))의 id는 모두 index.html에 존재', dynIds.length >= 15 && dynIds.every(id => html.includes(`id="${id}"`)), dynIds.filter(id => !html.includes(`id="${id}"`)).join(','));
-    check('[표시] 보임 여부 판독도 hidden 기준 (편집 패널·원본 텍스트 탭)', /!document\.getElementById\('editPanel_'\+t\)\?\.hidden/.test(allJs) && /if\(tb1&&!tb1\.hidden\)\{/.test(allJs) && !/style\.display(?:!==|===)'none'/.test(read('edit.js')));
+    check('[표시] 보임 여부 판독도 hidden 기준 (편집 패널·원본 텍스트 탭)', /!document\.getElementById\('editPanel_'\+t\)\?\.hidden/.test(allJs) && /getElementById\('eTb1'\)\?\.hidden===false/.test(allJs) && !/style\.display(?:!==|===)'none'/.test(read('edit.js')));
     check('[표시] 탭형 전환(목차 탭·편집 목차 탭·편집 하위 탭·하단 바)도 setShown', /setShown\(document\.getElementById\('tb'\+i\), i===n\)/.test(allJs) && /setShown\(el,i===n\);/.test(read('edit.js')) &&
       /setShown\(panel,active\);/.test(read('edit.js')) && /setShown\(document\.getElementById\('btmBatch'\), name==='batch'\);/.test(read('ui-state.js')));
     // 13-4. CSS — 보일 때의 display 값과 선택자 정리
@@ -2180,6 +2181,21 @@ async function main(){
     const feV = await vz(await JSZip.loadAsync(feBuf), headOf(feBuf));
     const feTxt = await (await JSZip.loadAsync(feBuf)).file('OEBPS/Text/c1.xhtml').async('string');
     check('[검수] 고친 EPUB — 2곳 · 구조 검사 원본 이상 · mimetype 첫 항목 · 원본 불변', fe.count === 2 && fe.words['됬→됐'] === 2 && feV.passed >= baseV.passed && feBuf.slice(30, 38).toString() === 'mimetype' && feTxt.includes('<h1>1화 됬다</h1>') && feTxt.includes('그렇게 됐다.') && (await zSp.file('OEBPS/Text/c1.xhtml').async('string')).includes('그렇게 됬다.'), JSON.stringify([fe.count, feV.passed, baseV.passed]));
+    // Phase 63: 바뀌지 않은 파일은 압축된 그대로 옮김 — 내용·원본 불변, 무압축 이미지는 무압축 유지
+    {
+      const sz = new JSZip(), img = Buffer.alloc(5000, 7);
+      sz.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+      sz.file('a.xhtml', '가나다'.repeat(500)); sz.file('b.xhtml', '원본'); sz.file('i.jpg', img, { compression: 'STORE' });
+      const gen = z => z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 9 } });
+      const from = await JSZip.loadAsync(await sz.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 1 } }));
+      const copy = await A('_audCopyZip')(from, new Map([['b.xhtml', '바뀜']]));
+      const reused = copy.files['a.xhtml']._data === from.files['a.xhtml']._data;
+      copy.file('a.xhtml', '덮어씀'); const over = await copy.file('a.xhtml').async('string');
+      const buf = await gen(await A('_audCopyZip')(from, new Map([['b.xhtml', '바뀜']]))), back = await JSZip.loadAsync(buf, { checkCRC32: true });
+      check('[복제] 바뀌지 않은 파일은 다시 압축하지 않음 · 바뀐 파일만 교체', reused && await back.file('a.xhtml').async('string') === '가나다'.repeat(500) && await back.file('b.xhtml').async('string') === '바뀜');
+      check('[복제] 무압축 이미지는 무압축 유지 · mimetype 첫 항목 무압축', back.files['i.jpg']._data.compression.magic === '\x00\x00' && (await back.file('i.jpg').async('nodebuffer')).equals(img) && buf.slice(30, 38).toString() === 'mimetype' && buf.readUInt16LE(8) === 0);
+      check('[복제] 새 zip을 덮어써도 원본 zip은 그대로', over === '덮어씀' && await from.file('a.xhtml').async('string') === '가나다'.repeat(500) && await from.file('b.xhtml').async('string') === '원본' && from.files['i.jpg'].options.compression !== 'STORE');
+    }
     check('[검수] 예외 표기 따름', (await A('fixEpubSpelling')(zSp, { skip: ['됬'] })).count === 0);
     const sum = A('epubAuditSummary');
     check('[검수] 요약 문구', sum({ spell: { count: 0 }, issues: 0 }) === '이상 없음' && sum({ spell: { count: 14 }, issues: 5 }) === '맞춤법 14곳 · 확인할 항목 5건' && sum({ spell: { count: 3 }, issues: 0 }) === '맞춤법 3곳 · 확인할 항목 없음' && sum({ spell: { count: 0 }, issues: 2 }) === '확인할 항목 2건');
@@ -2189,6 +2205,31 @@ async function main(){
     const t0 = Date.now(); const big = await A('auditEpubZip')(bigZ, headOf(bigBuf), {}); const ms = Date.now() - t0;
     console.log('  [측정] 1,000챕터 EPUB 검수 ' + ms + 'ms');
     check('[검수] 1,000챕터 검수 3초 이내 · 맞춤법 30,000곳', ms < 3000 && big.result.spell.count === 30000, ms + 'ms / ' + big.result.spell.count);
+    // Phase 64: 맞춤법 집계를 나눠 돌려도 한 번에 센 결과와 같음 · 사이에 다른 작업이 끼어들 수 있음
+    {
+      const m = await A('readEpubModel')(bigZ), once = A('auditEpubModel')(m, {});
+      check('[검수] 나눠 센 맞춤법 = 한 번에 센 맞춤법', eq(once.spell, big.result.spell) && eq(once.review, big.result.review) && once.issues === big.result.issues);
+      const au = readRoot('epub-audit.js'), ed = readRoot('edit.js');
+      check('[검수] 집계 중 화면에 양보 (걸린 시간 기준)', /spellScan\.scan\(model\.docs\[i\], i\);\s*if\([^\n]*Date\.now\(\)-t>12\)\{ await yieldToMain\(\)/.test(au));
+      const load = ed.slice(ed.indexOf('async function loadEpub('), ed.indexOf('async function runEditEpubAudit('));
+      check('[편집] EPUB 원문은 필요할 때 추출 (열 때는 비우기만)', !/extractEpubRawText\(/.test(load) && /clearEpubRawText\(\)/.test(load) && /clearEpubRawText\(\)/.test(readRoot('convert.js')));
+    }
+    // 원문 추출 — 같은 EPUB은 한 번만 · 기다리는 사이 다른 EPUB으로 바뀌면 이전 책의 원문을 남기지 않음
+    {
+      const ed = readRoot('edit.js');
+      const c = { E: {}, document: { getElementById: () => null }, DOMParser: class { parseFromString(h) { return { body: { textContent: h.replace(/<[^>]+>/g, '') } }; } } };
+      vm.createContext(c);
+      vm.runInContext("let _epubRawText='',_epubRawLines=[],_epubChapterStarts=[],_epubRawJob=null,_vsInstETb1=null;" + ['clearEpubRawText', 'ensureEpubRawText', 'extractEpubRawText'].map(n => extract(ed, n)).join('\n'), c);
+      const book = (...t) => { let reads = 0; return { zip: { file: h => ({ async: async () => { reads++; return '<p>' + h + '</p>'; } }) }, chapters: t.map(href => ({ href })), reads: () => reads }; };
+      const use = b => { c.E.epubZip = b?.zip || null; c.E.chapters = b?.chapters || []; };
+      const a1 = book('가1', '가2'), b1 = book('나1');
+      use(a1); const both = await Promise.all([c.ensureEpubRawText(), c.ensureEpubRawText()]);
+      check('[편집] 원문 추출은 같은 EPUB에서 한 번만', both.every(Boolean) && a1.reads() === 2 && vm.runInContext('_epubRawText', c) === '가1\n\n가2' && eq(vm.runInContext('_epubChapterStarts', c), [0, 2]));
+      vm.runInContext('clearEpubRawText()', c); use(a1); const late = c.ensureEpubRawText(); use(b1); vm.runInContext('clearEpubRawText()', c);
+      const okB = await c.ensureEpubRawText(), okA = await late;
+      check('[편집] 추출 중 다른 EPUB을 열면 이전 책 원문은 버림', okA === false && okB === true && vm.runInContext('_epubRawText', c) === '나1');
+      use(null); check('[편집] EPUB이 없으면 추출하지 않음', await c.ensureEpubRawText() === false);
+    }
     const t1 = Date.now(); const bigFix = await A('fixEpubSpelling')(bigZ, { skip: [] }); console.log('  [측정] 1,000챕터 맞춤법 고치기 ' + (Date.now() - t1) + 'ms');
     check('[검수] 1,000챕터 맞춤법 고치기 30,000곳', bigFix.count === 30000);
     // 33-2. 검수 카드 (편집 탭) — 그룹·문구·미리보기는 순수 함수, 화면은 renderEpubAuditCard

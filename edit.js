@@ -12,7 +12,7 @@
    _askGeminiForPattern, guessPatternFromExample, getCssVar,
    saveCssSettings, saveExtraSettings, updateCssPreview, updateSettingsSummary,
    renderTocItems, updateTocStat,
-   _epubResolve, checkEpubResult, epubProblemText, _backupBeforeSave, _streamSaveAvailable, auditEpubZip, fixEpubSpelling, renderEpubAuditCard, epubAuditOptions, epubSaveName, saveEpubBlob */
+   _epubResolve, _audCopyZip, checkEpubResult, epubProblemText, _backupBeforeSave, _streamSaveAvailable, auditEpubZip, fixEpubSpelling, renderEpubAuditCard, epubAuditOptions, epubSaveName, saveEpubBlob */
 
 'use strict';
 
@@ -249,8 +249,9 @@ async function loadEpub(file,{continued=false}={}){
   _eTocItems=[];
   document.getElementById('eTb0')?.replaceChildren();
   renderDirectEditToc();
-  // EPUB 전체 텍스트 추출 (목차 재생성용)
-  extractEpubRawText();
+  // ★ Phase 64: 원문 추출은 '목차 확인'·'원본 텍스트' 탭에서 처음 쓸 때 (이전: 열자마자 전체 챕터 추출 → 검수와 메인 스레드를 다툼)
+  clearEpubRawText();
+  if(document.getElementById('eTb1')?.hidden===false) renderEpubRawTab();
   // ★ EPUB 검수 — 기다리지 않음 (편집 화면을 막지 않게, 결과는 카드에 나중에 그림)
   runEditEpubAudit();
   // 메타데이터 초기화 (기존 값 가져오기)
@@ -858,14 +859,9 @@ function updateInsTocCount(){
 // ★ Phase 10: EPUB 복제 — mimetype을 첫 항목·무압축(STORE)으로 고정
 //   (이전: 원본 항목을 그대로 복사한 뒤 전체 DEFLATE → mimetype까지 압축되어 epubcheck PKG-007 오류,
 //    mimetype을 첫 항목으로 요구하는 리더기에서 열리지 않을 수 있음)
+// ★ Phase 63: 복제는 epub-audit.js _audCopyZip 한 곳 — 바뀌지 않은 파일은 다시 압축하지 않음
 async function _cloneEpubZip(srcZip){
-  const z=new JSZip();
-  z.file('mimetype','application/epub+zip',{compression:'STORE'});
-  for(const [name,f] of Object.entries(srcZip.files)){
-    if(f.dir||name==='mimetype') continue;
-    z.file(name, await f.async('arraybuffer'));
-  }
-  return z;
+  return _audCopyZip(srcZip);
 }
 
 // ★ Phase 14: TXT 챕터 삽입 EPUB 생성 — DOM 비의존 순수 함수 (startEditEpub에서 분리, tests/run-tests.js가 직접 실행해 epubcheck)
@@ -1246,47 +1242,70 @@ let _epubChapterStarts=[];  // ★ Phase 10: E.chapters[k]의 원문 시작 줄 
 let _eTocItems=[];       // 감지된 목차 아이템
 let _eSmartPatTimer=null;
 
-async function extractEpubRawText(){
-  if(!E.epubZip||!E.chapters.length){ _epubRawText=''; _epubRawLines=[]; return; }
+let _epubRawJob=null;      // ★ Phase 64: {zip, promise} — 추출 중이거나 끝난 EPUB. 같은 EPUB은 한 번만 추출
+let _vsInstETb1=null;      // '원본 텍스트' 탭 가상 스크롤
+
+function clearEpubRawText(){
+  _epubRawJob=null;
+  _epubRawText=''; _epubRawLines=[]; _epubChapterStarts=[];
+  _vsInstETb1?.destroy(); _vsInstETb1=null;
+  document.getElementById('eTb1')?.replaceChildren();
+}
+
+// 원문이 필요할 때 호출 → 준비됐으면 true. EPUB이 없거나 기다리는 사이 다른 EPUB으로 바뀌면 false
+async function ensureEpubRawText(){
+  const zip=E.epubZip;
+  if(!zip||!E.chapters?.length) return false;
+  if(_epubRawJob?.zip!==zip) _epubRawJob={zip, promise:extractEpubRawText(zip, E.chapters)};
+  const job=_epubRawJob;
+  await job.promise;
+  return _epubRawJob===job&&E.epubZip===zip;
+}
+
+async function extractEpubRawText(zip, chapters){
   // EPUB 각 챕터 xhtml → 텍스트 추출 후 합치기
   const parts=[];
   // ★ Phase 10: 챕터별 시작 줄(0-based) 기록 → 재감지한 목차 항목을 정확한 챕터 파일에 매핑
   //   (이전: '전체 줄 수 ÷ 챕터 수' 평균으로 근사 → 챕터 길이가 고르지 않으면 엉뚱한 파일을 가리킴)
-  _epubChapterStarts=[];
+  const starts=[];
   let offset=0;
-  for(const ch of E.chapters){
+  for(const ch of chapters){
     let text='';
     try{
-      const xhtml=await E.epubZip.file(ch.href)?.async('text')||'';
+      const xhtml=await zip.file(ch.href)?.async('text')||'';
       const doc=new DOMParser().parseFromString(xhtml,'text/html');
       // body 텍스트만 추출 (태그 제거)
       text=(doc.body?.innerText||doc.body?.textContent||'').trim();
     }catch(e){}
+    if(E.epubZip!==zip) return;   // 다른 EPUB을 열었거나 초기화함 — 이전 책의 원문을 남기지 않음
     parts.push(text);   // 실패한 챕터도 빈 자리로 유지 — 줄 오프셋 정렬 보장
-    _epubChapterStarts.push(offset);
+    starts.push(offset);
     offset+=text.split('\n').length+1;   // join('\n\n')이 챕터 사이에 빈 줄 1개 추가
   }
   _epubRawText=parts.join('\n\n');
   _epubRawLines=_epubRawText.split('\n');
-  // 원본 텍스트 탭 갱신
+  _epubChapterStarts=starts;
+}
+
+// '원본 텍스트' 탭 — 보이는 줄만 그림 (이전: 전체 줄을 <pre> 하나에 넣음)
+async function renderEpubRawTab(){
   const tb1=document.getElementById('eTb1');
-  if(tb1&&!tb1.hidden){
-    tb1.innerHTML='<pre class="toc-raw">'+
-      _epubRawLines.map((l,i)=>String(i+1).padStart(4,' ')+' | '+escHtml(l)).join('\n')+'</pre>';
-  }
+  if(!tb1||!E.epubZip||_vsInstETb1) return;
+  tb1.innerHTML='<div class="u-fs-sm u-text2 u-p-8">원문을 읽는 중...</div>';
+  if(!await ensureEpubRawText()||tb1.hidden||_vsInstETb1) return;
+  tb1.replaceChildren();
+  if(typeof createVirtualScroll==='function') _vsInstETb1=createVirtualScroll(tb1,_epubRawLines);
 }
 
 // ── 목차 확인 (EPUB 버전) ──
 async function previewEpubToc(){
-  if(!_epubRawText){ Toast.warn('EPUB 파일을 먼저 불러와주세요.'); return; }
-  const pat=document.getElementById('eTocPattern')?.value.trim();
+  if(!E.epubZip){ Toast.warn('EPUB 파일을 먼저 불러와주세요.'); return; }
   const tb0=document.getElementById('eTb0');
-  const tb1=document.getElementById('eTb1');
+  if(!tb0) return;
   tb0.innerHTML='<div class="u-fs-sm u-text2 u-p-8">감지 중...</div>';
-
-  // 원본 텍스트 탭 내용 채우기
-  tb1.innerHTML='<pre class="toc-raw">'+
-    _epubRawLines.map((l,i)=>String(i+1).padStart(4,' ')+' | '+escHtml(l)).join('\n')+'</pre>';
+  if(!await ensureEpubRawText()) return;
+  if(!_epubRawText){ tb0.innerHTML='<div class="toc-empty">EPUB에서 본문을 찾지 못했어요.</div>'; return; }
+  const pat=document.getElementById('eTocPattern')?.value.trim();
 
   // ★ Phase 8: 변환 탭과 같은 detectToc 사용 (복합 패턴·번호 사슬·EPUB 파일명 화수 범위 보정)
   //   이전: bestPat 단일 패턴 + 원문 그대로 매칭 → 형식이 섞인 EPUB에서 오탐·누락
@@ -1350,10 +1369,7 @@ function eTocTab(n){
     const el=document.getElementById('eTb'+i);
     setShown(el,i===n);
   });
-  if(n===1&&_epubRawLines.length){
-    document.getElementById('eTb1').innerHTML='<pre class="toc-raw">'+
-      _epubRawLines.map((l,i)=>String(i+1).padStart(4,' ')+' | '+escHtml(l)).join('\n')+'</pre>';
-  }
+  if(n===1) renderEpubRawTab();
 }
 function applyEPat(){
   const v=document.getElementById('eTocPatEdit')?.value.trim();
