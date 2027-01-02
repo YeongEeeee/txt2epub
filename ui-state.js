@@ -944,6 +944,7 @@ function _spawnDropConfetti(container){
     loadIllRange:         (el) => typeof loadIllRange==='function'&&loadIllRange(parseInt(el.dataset.id,10)),
     illKwSearch:          (el) => typeof debounceIllKwSearch==='function'&&debounceIllKwSearch(parseInt(el.dataset.id,10)),
     applyBatchPreset:     (el) => typeof applyBatchPreset==='function'&&applyBatchPreset(parseInt(el.dataset.idx,10), el),   // ★ Phase 28: 체크박스/직접 입력 구분
+    setEpubAuthor: (el, e) => e?.type==='change'&&typeof setEpubAuthor==='function'&&setEpubAuthor(parseInt(el.dataset.idx,10), el.value),   // ★ Phase 60: 다 쓰고 나갈 때만 (쓰는 도중 모아보기에서 사라지지 않게)
     setBatchMeta:         (el) => typeof setBatchMeta==='function'&&setBatchMeta(el),   // ★ Phase 39: 일괄 변환 제목·작가 직접 고치기
     toggleEIM:            (el) => typeof toggleEIM==='function'&&toggleEIM(parseInt(el.dataset.id,10)),
     syncPadTop:           (el) => { const v=document.getElementById('cssPadTop');if(v)v.value=el.value; const d=document.getElementById('cssPadTopVal');if(d)d.textContent=el.value+'em'; updateCssPreview(); typeof saveCssSettings==='function'&&saveCssSettings(); },
@@ -1135,6 +1136,7 @@ function setupEventDelegate(){
     findEpubBookInfo: () => typeof findBatchBookInfo==='function'&&findBatchBookInfo('epub'),
     pickEpubBooks: () => typeof pickBatchBooks==='function'&&pickBatchBooks('epub'),
     pickEpubBook: (el) => typeof pickBatchBook==='function'&&pickBatchBook(parseInt(el.dataset.idx,10),'epub'),
+    googleBookAuthor: (el) => typeof googleBookAuthor==='function'&&googleBookAuthor(parseInt(el.dataset.idx,10), el.dataset.kind),   // ★ Phase 60
     toggleTxtPickOnly: () => typeof toggleBookPickOnly==='function'&&toggleBookPickOnly('txt'),   // ★ Phase 59
     toggleEpubPickOnly: () => typeof toggleBookPickOnly==='function'&&toggleBookPickOnly('epub'),
     saveEpubBookInfo: () => typeof saveEpubBookInfo==='function'&&saveEpubBookInfo(),

@@ -1095,6 +1095,9 @@ body.modal-open .page-tabs{
 .batch-book{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:var(--fs-xs);color:var(--text2)}
 .batch-book-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .batch-book .batch-toc-btn{flex-shrink:0}
+.batch-book-author{font:inherit;font-size:var(--fs-xs);width:9em;min-height:24px;padding:0 6px;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-xs)}   /* ★ Phase 60 */
+.batch-book.need-author{flex-wrap:wrap}
+.batch-book-author:focus{outline:none;border-color:var(--accent);box-shadow:var(--inp-focus-ring)}
 /* ★ Phase 37: 확인 패널 '확인할 줄' — 누를 수 있는 줄(button)과 정보만 있는 줄(div) */
 .batch-issue-sec{margin:8px 0;padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-xs)}
 .batch-issue-head{font-size:var(--fs-xs);font-weight:700;color:var(--text);margin-bottom:4px}
