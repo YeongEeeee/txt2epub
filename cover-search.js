@@ -482,7 +482,7 @@ function openCoverSearchModal(mode='convert', opts={}) {
     _coverModalMode = mode;
     const _titleEl = document.getElementById('coverModalTitle');
     if(_titleEl) _titleEl.textContent = opts?.label || (_isInfoMode() ? '책 정보 찾기' : '표지 검색');
-    setShown(document.getElementById('coverGoogleBtn'), !_isInfoMode());   // 구글은 이미지 검색이라 책 정보 찾기에는 없음
+    setShown(document.getElementById('bookPickBar'), mode === 'batchinfo');   // ★ Phase 61
     // ★ ID 확정: index.html 실제 모달 ID = 'coverModal'
     const el = document.getElementById('coverModal');
     if(!el){ console.error('[openCoverSearchModal] #coverModal 없음'); return; }
@@ -570,10 +570,10 @@ function runCoverSearch() {
     _googleBtn.addEventListener('click', () => {
       const currentQ = document.getElementById('coverSearchQ')?.value?.trim() || q;
       if(!currentQ) return;
-      window.open(
-        'https://www.google.com/search?q=' + encodeURIComponent(currentQ + ' 소설 표지')
-        + '&tbm=isch', '_blank', 'noopener,noreferrer'
-      );
+      // ★ Phase 61: 책 정보 찾기에서는 이미지 대신 작가 검색
+      const url = _isInfoMode() ? authorSearchUrl(currentQ)
+        : 'https://www.google.com/search?q=' + encodeURIComponent(currentQ + ' 소설 표지') + '&tbm=isch';
+      window.open(url, '_blank', 'noopener,noreferrer');
     });
   }
 

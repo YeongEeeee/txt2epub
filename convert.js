@@ -4099,6 +4099,14 @@ function _applyBatchBook(i, info, kind='txt'){
   const el=kind==='txt'?document.getElementById('bauthor_'+i):null; if(el&&own.author!=null) el.value=own.author;
   _renderBatchBookButtons();
 }
+// ★ Phase 61: 줄에 둘 도구 — 못 찾은 책은 작가가 있어도 구글 단추, 작가 칸은 EPUB에 작가가 없을 때만(TXT는 목록에 작가 칸이 있음)
+function bookRowTools(kind, state, author, source){
+  const google=state==='pick'||state==='none'||(state==='ok'&&(source==='직접 입력'||source==='파일명'));
+  return {google, input:google&&kind==='epub'&&!author};
+}
+function pickBarState(author, left){
+  return {text:author?`맞는 작품이 없으면 그대로 두세요 — 적혀 있는 작가: ${author}`:'맞는 작품이 없으면 구글에서 작가를 찾아 넣어 주세요', input:!author, skip:left>0};
+}
 function _renderBatchBook(i, kind='txt'){
   const k=_BOOK_LISTS[kind], box=document.getElementById(k.row+i); if(!box) return;
   const own=(B[k.key]||{})[i]||{}, line=batchBookLine(own), st=own.book?.state;
@@ -4109,11 +4117,10 @@ function _renderBatchBook(i, kind='txt'){
   if(t){ t.textContent=line; t.title=st==='ok'||st==='saved'?own.desc||'':''; }
   if(b){ b.textContent=st==='ok'?'바꾸기':'직접 고르기'; setShown(b, !!st&&!['busy','saved','full','bad'].includes(st)); }
   // ★ Phase 60: 작가를 모르는 책 — 구글 검색 · (EPUB) 작가 직접 입력. TXT는 목록의 작가 칸을 그대로 씀
-  const typed=st==='ok'&&(own.book.source==='직접 입력'||own.book.source==='파일명');
-  const need=kind==='epub'?(st==='pick'||st==='none'||typed)&&!own.cur?.author:(st==='pick'||st==='none')&&!_batchMetaFor(i).author;
+  const tools=bookRowTools(kind, st, kind==='epub'?own.cur?.author:_batchMetaFor(i).author, own.book?.source), need=tools.google, typed=st==='ok';
   let g=box.querySelector('.batch-book-google'), inp=box.querySelector('input');
   if(need&&!g){
-    g=document.createElement('button'); g.type='button'; g.className='batch-toc-btn batch-book-google'; g.textContent='구글에서 작가 찾기';
+    g=document.createElement('button'); g.type='button'; g.className='batch-toc-btn batch-book-google'; g.textContent='구글에서 찾기';
     g.dataset.action='googleBookAuthor'; g.dataset.idx=String(i); g.dataset.kind=kind;
     if(kind==='epub'){
       inp=document.createElement('input'); inp.type='text'; inp.className='batch-book-author'; inp.placeholder='작가 입력'; inp.autocomplete='off';
@@ -4123,7 +4130,7 @@ function _renderBatchBook(i, kind='txt'){
     box.append(g);
   }
   if(inp&&document.activeElement!==inp) inp.value=typed?own.author||'':'';
-  setShown(g, need); setShown(inp, need);
+  setShown(g, need); setShown(inp, tools.input);
   box.classList.toggle('need-author', need);
 }
 // ★ Phase 59: 직접 고를 것만 모아보기 — 고르면 목록에서 빠지고, 모두 고르면 저절로 풀림
@@ -4221,6 +4228,34 @@ function _openNextBatchBook(){
   if(!f||typeof openCoverSearchModal!=='function') return;
   if(_batchBookTotal>1) _batchBookLast[kind]=i;
   openCoverSearchModal('batchinfo', {query:_bookTitleOf(kind, i).searchTitle, label:_batchBookTotal>1?`책 정보 고르기 ${_batchBookTotal-_batchBookQueue.length}/${_batchBookTotal}`:'책 정보 고르기'});
+  // ★ Phase 61: 창 아래 줄 — 맞는 작품이 없을 때 작가만 넣거나 다음 책으로
+  const own=(B[_BOOK_LISTS[kind].key]||{})[i], bar=pickBarState(kind==='epub'?own?.cur?.author:_batchMetaFor(i).author, _batchBookQueue.length);
+  const t=document.getElementById('bookPickText'), inp=document.getElementById('bookPickAuthor');
+  if(t) t.textContent=bar.text;
+  if(inp){
+    inp.value='';
+    if(!inp.dataset.bound){ inp.dataset.bound='1'; inp.addEventListener('keydown', e=>{ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); pickAuthorOnly(); } }); }
+  }
+  setShown(inp, bar.input);
+  setShown(document.getElementById('bookPickAuthorBtn'), bar.input);
+  setShown(document.getElementById('bookPickSkipBtn'), bar.skip);
+}
+function pickAuthorOnly(){
+  const t=_batchBookTarget, v=document.getElementById('bookPickAuthor')?.value.trim();
+  if(!v){ Toast.info('작가 이름을 입력해 주세요.'); return; }
+  if(!t||_BOOK_LISTS[t.kind].files()[t.i]!==t.f) return;
+  _batchBookTarget=null;
+  closeCoverSearchModal();
+  _setBatchOwn(t.i, withAuthor((B[_BOOK_LISTS[t.kind].key]||{})[t.i], v, '직접 입력'), t.kind);
+  const el=t.kind==='txt'?document.getElementById('bauthor_'+t.i):null; if(el) el.value=v;
+  _renderBatchBookButtons();
+  if(_batchBookQueue.length) setTimeout(_openNextBatchBook, 350);
+  else Toast.success('작가를 넣었어요.');
+}
+function skipBatchBook(){
+  _batchBookTarget=null;
+  closeCoverSearchModal();
+  if(_batchBookQueue.length) setTimeout(_openNextBatchBook, 350);
 }
 // 검색 창에서 고른 작품 (cover-search.js가 호출 — 창은 이미 닫힘)
 window.setBatchPickedBook=function(info){

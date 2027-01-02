@@ -1448,8 +1448,8 @@
         <button type="button"
                 id="coverGoogleBtn"
                 class="btn btn-ghost btn-sm"
-                title="구글 이미지에서 소설 표지 검색"
-                aria-label="구글 이미지 검색 새 탭 열기">구글</button>
+                title="구글에서 검색 (새 탭)"
+                aria-label="구글에서 검색 — 새 탭 열기">구글</button>
       </div>
 
       <!-- 닫기 버튼 -->
@@ -1465,6 +1465,14 @@
       <div class="cover-modal-hint">
         소설 제목을 입력하고 검색하면<br>문피아 · 네이버 · 리디 · 카카오페이지 · 노벨피아 · 구글에서 동시 검색해요
       </div>
+    </div>
+
+    <!-- ★ Phase 61: 일괄 변환 책 정보 직접 고르기 — 맞는 작품이 없을 때 -->
+    <div class="book-pick-bar" id="bookPickBar" hidden>
+      <span id="bookPickText"></span>
+      <input type="text" id="bookPickAuthor" class="batch-book-author" placeholder="작가 입력" autocomplete="off" aria-label="작가 직접 입력">
+      <button type="button" id="bookPickAuthorBtn" class="btn btn-blue btn-sm" data-action="pickAuthorOnly">작가만 넣기</button>
+      <button type="button" id="bookPickSkipBtn" class="btn btn-ghost btn-sm" data-action="skipBatchBook">건너뛰기</button>
     </div>
 
   </div>

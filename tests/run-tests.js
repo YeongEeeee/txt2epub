@@ -2583,6 +2583,18 @@ async function main(){
   } catch (e) {
     check('[Phase45] 실행', false, String(e && e.stack || e).slice(0, 500));
   }
+  // ── Phase 61 — 직접 고르기에는 언제나 구글 · 고르기 창에서 작가만 넣기·건너뛰기 ──
+  try {
+    const c = sandbox('convert.js', ['bookRowTools', 'pickBarState']);
+    const T = vm.runInContext('bookRowTools', c), P = vm.runInContext('pickBarState', c);
+    const J = (k, st, a, src) => JSON.stringify(T(k, st, a, src));
+    check('[직접 고르기] 줄: 못 찾은 책은 작가가 있어도 구글 · 작가 칸은 EPUB에 작가가 없을 때만 · 찾은 책은 없음',
+      J('epub', 'pick', '있음', '') === '{"google":true,"input":false}' && J('epub', 'none', '', '') === '{"google":true,"input":true}' && J('epub', 'ok', '', '직접 입력') === '{"google":true,"input":true}' && J('txt', 'pick', '있음', '') === '{"google":true,"input":false}' && J('epub', 'ok', '', '리디') === '{"google":false,"input":false}' && J('epub', 'saved', '', '파일명') === '{"google":false,"input":false}' && J('epub', 'busy', '', '') === '{"google":false,"input":false}');
+    const p1 = P('', 3), p2 = P('가상작가', 0);
+    check('[직접 고르기] 창 아래 줄: 작가를 모르면 입력 칸, 알면 적힌 작가 표시 · 남은 책이 있을 때만 건너뛰기', p1.input === true && p1.skip === true && p2.input === false && p2.skip === false && /가상작가/.test(p2.text), JSON.stringify([p1, p2]));
+    const h = readRoot('index.html'), ui = readRoot('ui-state.js'), cs = readRoot('cover-search.js');
+    check('[직접 고르기] 연결: 구글 단추는 모든 모드에서 보이고 책 정보에서는 작가 검색', /id="bookPickBar"[^>]*hidden/.test(h) && /data-action="pickAuthorOnly"/.test(h) && /data-action="skipBatchBook"/.test(h) && /pickAuthorOnly: \(\)/.test(ui) && /skipBatchBook: \(\)/.test(ui) && /_isInfoMode\(\)\s*\?\s*authorSearchUrl\(/.test(cs) && !/setShown\(document\.getElementById\('coverGoogleBtn'\), !_isInfoMode/.test(cs));
+  } catch (e) { check('[직접 고르기] 실행', false, String(e && e.stack || e).slice(0, 300)); }
   // ── Phase 60 — 못 찾은 책은 작가라도: 파일명의 작가 · 직접 입력 · 구글 검색 ──
   try {
     const c = sandbox('convert.js', ['cleanBatchTitle', 'batchMetaFromName', 'fileNameAuthor', 'withAuthor', 'mergeBatchBook', 'batchBookLine', 'authorSearchUrl']);
