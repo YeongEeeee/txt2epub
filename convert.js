@@ -3199,11 +3199,13 @@ function renderBatchList(){
       '<span id="bmode_'+i+'" class="badge-blue-line" hidden></span>'+
       '<button class="batch-toc-btn" data-action="showBatchToc" data-idx="'+i+'" title="목차 미리보기">목차 확인</button></div>'+
       '<div class="batch-check-note" id="bnote_'+i+'" hidden></div>'+
+      '<div class="batch-book" id="bbook_'+i+'" hidden><span class="batch-book-text"></span><button type="button" class="batch-toc-btn" data-action="pickBatchBook" data-idx="'+i+'"></button></div>'+   // ★ Phase 57
       '</div></div>'+
       '<div class="batch-toc-panel" id="btp_'+i+'"></div>'+
       '<div class="batch-prog"><div class="u-w-0 batch-prog-bar" id="bpb_'+i+'"></div></div>';
     c.appendChild(d);
     if(cover){const r=new FileReader();r.onload=e=>{const img=document.getElementById('bthumb_'+i);if(img)img.src=e.target.result;};r.readAsDataURL(cover);}
+    _renderBatchBook(i);
     _syncBatchModeBadge(i);
   });
   _renderBatchSummary();   // ★ Phase 35
@@ -3602,6 +3604,7 @@ function _renderBatchSummary(){
     if(n){ const t=`표지 없는 ${n}개 찾기`; if(cb.textContent!==t) cb.textContent=t; }
     setShown(cb, n>0);
   }
+  _renderBatchBookButtons();   // ★ Phase 57
 }
 
 // ★ Phase 38: 하단 바 — 무엇이 변환될지 (파일 수 · 분석 중 · 준비 · 확인 필요)
@@ -3896,17 +3899,46 @@ async function batchLinePattern(idx, line, mode){
 // ★ Phase 39: 일괄 변환 편의 — 제목·작가 정리·직접 고치기 · 표지 없는 파일 차례로 찾기 · 실패만 다시 · 완료 알림
 // ════════════════════════════════════════════════════════
 
-// 파일명 제목에서 범위·완결 표기만 걷어 냄 ('… 1-325 완결' → '…', '(1~200화)' · '[완]' · '_' → 공백)
+// 제목에서 회차·권수·완결 표기를 걷어 냄 — 표지·책 정보 검색어용 (변환 제목은 파일명 그대로)
+//   ★ Phase 57: '1-325 완결'뿐 아니라 '325화' · '3권' · '225 완' · '-168' · '1-200화 (完) [현판] 2026.03.26'까지
+//     (실제 파일명 2,977개로 맞춤). 본제목 숫자('2-3반' · '나노머신 1991' · 'F-22')는 그대로
 //   글자가 하나도 남지 않으면 원래 값 (제목을 지우지 않음)
 function cleanBatchTitle(t){
-  const before=String(t??'').trim();
-  const s=before
-    .replace(/[[(【]\s*(?:\d+\s*[-~]\s*\d+\s*화?|완결?|完|연재중?|미완)\s*[\])】]/g,' ')
-    .replace(/(^|[\s_])\d+\s*[-~]\s*\d+\s*화?(?=[\s_]|$)/g,'$1')
-    .replace(/(^|[\s_])(?:완결|完|연재중|미완)(?=[\s_]|$)/g,'$1')
-    .replace(/[\s_]완$/,'')
-    .replace(/_/g,' ').replace(/\s{2,}/g,' ')
-    .replace(/^[\s\-·:]+|[\s\-·:]+$/g,'').trim();
+  const before=String(t??'').normalize('NFC').trim();
+  const DONE='(?:완결|완(?![가-힣])|완(?=외)|完)';
+  let s=before.replace(/_/g,' ').replace(/^E-(?!스포츠|북|메일)(?=\S)/,'');
+  // 띄어쓰기 대신 '-'를 쓴 이름
+  if(!/\s/.test(s)&&s.split('-').length>2) s=s.replace(/-/g,(m,i)=>/\d/.test(s[i-1]||'')&&/\d/.test(s[i+1]||'')?m:' ');
+  // 앞 꼬리표 '[완결] 제목' · '[19][필명] 제목'
+  s=s.replace(/^(?:\s*(?:\[[^\]]{1,20}\]|[(【](?:완결?|完|연재중?|성인소설|19금?)[)】]))+\s*(?=\S)/,'');
+  const cut=i=>{ const h=s.slice(0,i).replace(/[\s([【\-~·:,+＋]+$/,''); if(h) s=h; return !!h; };
+  // ① 범위 '1-325' — 뒤에 오는 것은 모두 회차·완결 표시. 본제목 숫자('2-3반' · '18-19세기')는 뒤에 다른 낱말이 붙음
+  let ranged=false;
+  const R=/(\d{1,4})\s*[화권부]?\s*[-~–]\s*(\d{1,4})(?:\s*(?:[화권부장편]|회(?!차)))?(?![\d가-힣]|[a-z])|(\d{1,4})\s*[화권부]?\s*[-~–]\s*(\d{1,4})\s*[화권부장편]?(?=\s*(?:완|외|본편|에필|후기))/gi;
+  for(let m;(m=R.exec(s));){
+    const a=+(m[1]??m[3]), b=+(m[2]??m[4]), p=s[m.index-1]||' ', rest=s.slice(m.index+m[0].length);
+    if(b<=a||/[\d,]/.test(p)||(!/[\s([【\-~]/.test(p)&&a>1)) continue;
+    if(b<10&&!/[화권부]/.test(m[0])&&!/^\s*(?:$|[([]?\s*(?:완|完|연))/.test(rest)) continue;
+    if(cut(m.index)){ ranged=true; break; }
+    if(/[가-힣a-z]/i.test(rest)&&!/^\s*[)\]】]?\s*(?:완|完|연재)/.test(rest)) s=rest.replace(/^[\s)\]】]+/,'');   // '1-100 제목'
+    break;
+  }
+  if(!ranged){
+    // ② 번호 하나 — '325화' · '225 완' · '200(完)' · '-168' · '~402 [完]' · '3권' (연도는 그대로)
+    const n=s.search(new RegExp('(?:\\s|[-~])\\s*(?:본편?\\s*|총\\s*|전\\s*|제\\s*)?\\d{1,4}\\s*(?:(?:화|권)(?=\\s*(?:$|[,([+＋]|완|完|미완|연재|외전|본편|후기|에필))|외\\d|\\+?[화권]?\\s*[(\\[]?\\s*(?:외\\s*)?'+DONE+')'));
+    if(n>0) cut(n);
+    else s=s.replace(/\s*\[\d+\]\+?\s*20\d\d$/,'').replace(/([가-힣)])[-~]\d{2,4}(?:\s*\[[^\]]*\])?$/,'$1')
+      .replace(/\s+(?!19\d\d$|20\d\d$)\d{3,4}$/,'');
+  }
+  // ③ 끝에 남은 표시 — 완결·외전 포함·[합본]·(edit) ('[개정판]'은 다른 판이라 남김)
+  for(let p='';p!==s;){ p=s;
+    const k=s.replace(/\s*\[(?!개정)[^\]]{1,20}\]$/,'')
+      .replace(/\s*[(【](?:완결?|完|연재중?|미완|edit|renewal|텍본|[^)】]*(?:완결|외전|에필|후기|번역|完)[^)】]*)[)】]$/i,'')
+      .replace(/\s*完$|완외포$/,'').replace(/\s(?:완결|완|연재중|연중|미완|외전|외포|본편|에필)(?:\s*포함)?$/,'').replace(/\s1부$/,'')
+      .replace(/[\s\-·:~,]+$/,'');
+    if(k) s=k;
+  }
+  s=s.replace(/\s{2,}/g,' ').replace(/^[\s\-·:]+/,'').trim();
   return s||before;
 }
 // 파일명 → 기본 제목·작가 ('[작가] 제목' · '제목@작가' — 기존 규칙 그대로)
@@ -3919,7 +3951,8 @@ function batchMetaFromName(name){
   if(m){ author=m[1].trim(); title=m[2].trim(); }
   else{ m=stem.match(/^(.+?)\s*@\s*(.+)$/); if(m){ title=m[1].trim(); author=m[2].trim(); } }
   // '[완결] 제목'·'제목@연재중'은 작가가 아님 — 상태 표기를 지우지 않고 제목에 그대로 둠
-  if(/^(?:완결?|完|연재중?|미완)$/.test(author)){ author=''; title=stem.trim(); }
+  //   ★ Phase 57: '[공금]'·'[무협소설]'·'[19]' 같은 꼬리표도 작가가 아님
+  if(/^(?:완결?|完|연재중?|미완|공금|합본|텍본|번역|개정판|\d+금?|19N|현판|로판|판타지|(?:선협|무협|고수위)(?:[.·,].*|소설)?)$/.test(author)){ author=''; title=stem.trim(); }
   return {title, author, searchTitle:cleanBatchTitle(title)};
 }
 // 실제 변환에 쓸 제목·작가 — 직접 고친 값 우선, 제목을 비우면 기본값 (작가는 비워 둘 수 있음)
@@ -3988,15 +4021,105 @@ window.setBatchBookInfo=async function(item, loading){
   if(!f) return;   // 공통 표지는 여러 작품에 쓰이므로 책 정보를 넣지 않음
   const info=(await loading)||item;
   if((B.txtFiles||[])[i]!==f) return;   // 그사이 파일 목록이 바뀜
-  const meta={...(B.meta||{})}, own={...(meta[i]||{})};
-  if(info.desc) own.desc=info.desc;
-  if(info.genres?.length) own.genres=info.genres;
-  if(info.author&&!_batchMetaFor(i).author){
-    own.author=info.author;
-    const el=document.getElementById('bauthor_'+i); if(el) el.value=info.author;
-  }
-  meta[i]=own;
-  _bStore.set({meta});
+  _applyBatchBook(i, info);
+};
+
+// ── ★ Phase 57: 책 정보 한꺼번에 찾기 ──
+//   제목(·작가)이 확실한 작품만 자동으로 넣고, 애매하거나 못 찾은 파일은 검색 창에서 직접 고름. 표지는 건드리지 않음
+//   meta[i].book: {state:'busy'|'ok'|'pick'|'none'|'error', source, author(자동으로 넣은 작가)}
+function mergeBatchBook(own, curAuthor, info){
+  const out={...own, desc:info.desc||'', genres:info.genres||[]};
+  const auto=own.book?.author||'';
+  out.book={state:'ok', source:info.source||'', author:auto};
+  if(info.author&&(!curAuthor||curAuthor===auto)) out.author=out.book.author=info.author;
+  return out;
+}
+function batchBookLine(own){
+  const b=own?.book; if(!b) return '';
+  if(b.state==='ok') return [b.source, (own.genres||[]).join(', '), own.desc?'소개 '+own.desc.replace(/^소개\s+/,'').replace(/\s+/g,' ').slice(0,80):''].filter(Boolean).join(' · ');
+  return {busy:'책 정보 찾는 중…', pick:'딱 맞는 작품이 없어요 — 직접 골라 주세요', none:'책 정보를 못 찾았어요', error:'사이트 응답이 없었어요 — 다시 찾아 주세요'}[b.state]||'';
+}
+function batchBookCounts(metas){
+  const out={auto:[], pick:[], ok:[]};
+  metas.forEach((m,i)=>{ const st=m?.book?.state; out[st==='ok'?'ok':st==='pick'||st==='none'?'pick':'auto'].push(i); });
+  return out;
+}
+function _setBatchOwn(i, own){ _bStore.set({meta:{...(B.meta||{}), [i]:own}}); _renderBatchBook(i); }
+function _applyBatchBook(i, info){
+  const own=mergeBatchBook((B.meta||{})[i]||{}, _batchMetaFor(i).author, info);
+  _setBatchOwn(i, own);
+  const el=document.getElementById('bauthor_'+i); if(el&&own.author!=null) el.value=own.author;
+  _renderBatchBookButtons();
+}
+function _renderBatchBook(i){
+  const box=document.getElementById('bbook_'+i); if(!box) return;
+  const own=(B.meta||{})[i]||{}, line=batchBookLine(own);
+  setShown(box, !!line);
+  box.dataset.state=own.book?.state||'';
+  const t=box.querySelector('.batch-book-text'), b=box.querySelector('button');
+  if(t){ t.textContent=line; t.title=own.book?.state==='ok'?own.desc||'':''; }
+  if(b){ b.textContent=own.book?.state==='ok'?'바꾸기':'직접 고르기'; setShown(b, own.book?.state!=='busy'); }
+}
+let _batchBookRun=null;   // 찾는 중이면 {stop, done, total}
+function _renderBatchBookButtons(){
+  const c=batchBookCounts((B.txtFiles||[]).map((_,i)=>(B.meta||{})[i]));
+  const a=document.getElementById('batchBookBtn'), p=document.getElementById('batchBookPickBtn'), r=_batchBookRun;
+  if(a) a.textContent=r?`찾는 중 ${r.done}/${r.total} · 멈추기`:`책 정보 ${c.auto.length}개 찾기`;
+  if(p) p.textContent=`책 정보 직접 고르기 ${c.pick.length}개`;
+  setShown(a, !!r||c.auto.length>0);
+  setShown(p, !r&&c.pick.length>0);
+}
+async function findBatchBookInfo(){
+  if(_batchBookRun){ _batchBookRun.stop=true; return; }
+  if(_batchRunning){ Toast.info('변환이 끝난 뒤 찾아 주세요.'); return; }
+  const files=B.txtFiles||[], todo=batchBookCounts(files.map((_,i)=>(B.meta||{})[i])).auto;
+  if(!todo.length||typeof findExactBook!=='function') return;
+  const run=_batchBookRun={stop:false, done:0, total:todo.length}, n={ok:0, pick:0, none:0, error:0};
+  _renderBatchBookButtons();
+  let dead=0;   // 모든 사이트가 잇따라 응답하지 않으면 그만둠
+  const work=async()=>{
+    while(todo.length&&!run.stop&&B.txtFiles===files){
+      const i=todo.shift(), before=(B.meta||{})[i]||{}, m=_batchMetaFor(i);
+      _setBatchOwn(i, {...before, book:{...before.book, state:'busy'}});
+      let r; try{ r=await findExactBook(m.searchTitle, m.author); }catch(e){ console.warn('[findBatchBookInfo]', e?.message); r={state:'error'}; }
+      if(B.txtFiles!==files) return;   // 그사이 파일 목록이 바뀜
+      run.done++; n[r.state]++;
+      dead=r.state==='error'?dead+1:0; if(dead>=4) run.stop=true;
+      if((B.meta||{})[i]?.book?.state==='busy'){   // 그사이 직접 고른 파일은 그대로
+        if(r.hit) _applyBatchBook(i, r.hit);
+        else{ const own=(B.meta||{})[i]; _setBatchOwn(i, {...own, book:{...own.book, state:r.state}}); }
+      }
+      _renderBatchBookButtons();
+    }
+  };
+  await Promise.all([work(), work()]);   // 두 파일씩 — 사이트마다 동시 요청 2개까지
+  _batchBookRun=null;
+  _renderBatchBookButtons();
+  if(B.txtFiles!==files) return;
+  const txt=[n.ok?`${n.ok}개를 채웠어요`:'', n.pick+n.none?`${n.pick+n.none}개는 직접 골라 주세요`:'', n.error?`${n.error}개는 사이트 응답이 없었어요`:''].filter(Boolean).join(' · ');
+  if(txt) (n.ok?Toast.success:Toast.info)('책 정보 — '+txt, 5000);
+}
+// 직접 고르기 — 한 파일(목록의 단추) 또는 남은 파일을 차례로. 창을 닫으면 멈춤
+let _batchBookTarget=null, _batchBookQueue=[], _batchBookTotal=0;
+function pickBatchBook(idx){ _batchBookQueue=[idx]; _batchBookTotal=1; _openNextBatchBook(); }
+function pickBatchBooks(){
+  _batchBookQueue=batchBookCounts((B.txtFiles||[]).map((_,i)=>(B.meta||{})[i])).pick;
+  _batchBookTotal=_batchBookQueue.length;
+  _openNextBatchBook();
+}
+function _openNextBatchBook(){
+  const i=_batchBookQueue.shift(), f=(B.txtFiles||[])[i];
+  _batchBookTarget=f?{i,f}:null;
+  if(!f||typeof openCoverSearchModal!=='function') return;
+  openCoverSearchModal('batchinfo', {query:_batchMetaFor(i).searchTitle, label:_batchBookTotal>1?`책 정보 고르기 ${_batchBookTotal-_batchBookQueue.length}/${_batchBookTotal}`:'책 정보 고르기'});
+}
+// 검색 창에서 고른 작품 (cover-search.js가 호출 — 창은 이미 닫힘)
+window.setBatchPickedBook=function(info){
+  const t=_batchBookTarget; _batchBookTarget=null;
+  if(!t||(B.txtFiles||[])[t.i]!==t.f) return;
+  _applyBatchBook(t.i, info);
+  if(_batchBookQueue.length) setTimeout(_openNextBatchBook, 350);
+  else Toast.success(`${info.source} 정보로 바꿨어요.`);
 };
 // 일괄 변환 표지 검색 결과 적용 (cover-search.js selectSearchedCover → window.setBatchSelectedCover)
 //   이전: 이 함수가 없어 S.batch.coverMap['selected']에만 넣고 끝 — 변환은 B.coverMap·urlCoverFile만 보므로 검색 표지가 쓰이지 않았음
@@ -4254,6 +4377,7 @@ function batchPickCover(idx){
 async function startBatch(onlyIdx, onlyEpubIdx){
   if(!B.txtFiles.length&&!(B.epubFiles||[]).length){Toast.warn('TXT 또는 EPUB 파일을 선택해주세요.');return;}
   if(_batchRunning){Toast.info('일괄 변환이 이미 진행 중이에요.');return;}
+  if(_batchBookRun){Toast.info('책 정보를 찾는 중이에요. 끝나거나 멈춘 뒤 시작해 주세요.');return;}
   // ★ Phase 45: 폴더에서 연 EPUB은 원본 자리에 저장 — 시작 전에 한 번 확인하고 쓰기 권한도 확인
   const inFolder=(B.epubFiles||[]).filter(f=>epubFolderEntry(f));
   if(inFolder.length&&(!Array.isArray(onlyIdx)||onlyEpubIdx?.length)){

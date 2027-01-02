@@ -1130,6 +1130,9 @@ function setupEventDelegate(){
     // ★ Phase 38: 변환 목록 '확인 필요만' 보기 토글
     toggleBatchIssueFilter: () => typeof toggleBatchIssueFilter==='function'&&toggleBatchIssueFilter(),
     // ★ Phase 39: 표지 없는 파일 차례로 찾기 · 실패한 파일만 다시 변환
+    findBatchBookInfo: () => typeof findBatchBookInfo==='function'&&findBatchBookInfo(),   // ★ Phase 57
+    pickBatchBooks: () => typeof pickBatchBooks==='function'&&pickBatchBooks(),
+    pickBatchBook: (el) => typeof pickBatchBook==='function'&&pickBatchBook(parseInt(el.dataset.idx,10)),
     findMissingBatchCovers: () => typeof findMissingBatchCovers==='function'&&findMissingBatchCovers(),
     retryFailedBatch:       () => typeof retryFailedBatch==='function'&&retryFailedBatch(),
     // ★ Phase 37: 확인 패널의 줄을 눌러 그 모양으로 패턴 만들기 (add: 지금 패턴에 더하기 · replace: 바꾸기)

@@ -17,7 +17,8 @@
 // ══════════════════════════════════════════
 // 🌐 Module: CoverSearch (표지 검색 모달)
 // ══════════════════════════════════════════
-let _coverModalMode='convert';   // 'convert' 표지+책 정보 · 'batch' 일괄 변환 표지 · 'info' 책 정보만 (표지는 그대로)
+let _coverModalMode='convert';   // 'convert' 표지+책 정보 · 'batch' 일괄 변환 표지 · 'info' 책 정보만 (표지는 그대로) · 'batchinfo' 일괄 변환 한 파일의 책 정보
+const _isInfoMode=()=>_coverModalMode==='info'||_coverModalMode==='batchinfo';
 let _searchAbortCtrl=null;
 
 // ── 검색용 순수 제목 추출 ──
@@ -54,7 +55,7 @@ function extractSearchTitle(raw) {
 const _BOOK_DESC_MAX=4000;
 const _BOOK_SOURCE_ORDER={'문피아':0,'노벨피아':1,'리디':2,'카카오페이지':3,'네이버시리즈':4};
 // 판매용 표시라 장르가 아닌 리디 태그
-const _BOOK_TAG_SKIP=/^(?:e북|완결|연재중?|연재완결|웹소설|단행본|세트|무료|할인|기다리면무료|\d+권(?:이상|이하|미만)?|별점.*|리뷰.*)$/i;
+const _BOOK_TAG_SKIP=/^(?:e북|완결|연재중?|연재완결|웹소설|단행본|세트|무료|할인|기다리면무료|\d+권(?:이상|이하|미만)?|별점.*|평점.*|리뷰.*|세트|\d+%.*|~?\d+화.*)$/i;
 
 function _stripHtml(html){
   const ent={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
@@ -86,9 +87,9 @@ function parseGenres(v){
   }
   return out.slice(0,20);
 }
-// 제목 비교용 — 띄어쓰기·문장부호만 무시 ('[개정판]' 같은 꼬리표는 다른 작품으로 봄)
+// 제목 비교용 — 띄어쓰기·문장부호와 판매 표시('[독점]'·'[단행본]'·'(이용권)')만 무시 ('[개정판]' 같은 꼬리표는 다른 작품으로 봄)
 function bookTitleKey(t){
-  return String(t??'').normalize('NFC').toLowerCase().replace(/[\s.,!?~·:;'"“”‘’…\-–—_]/g,'');
+  return String(t??'').normalize('NFC').toLowerCase().replace(/[[(](?:독점|단행본|연재|이용권|완결|세트|완결 세트|d|e)[\])]/g,'').replace(/[\s.,!?~·:;'"“”‘’…\-–—_]/g,'');
 }
 function parseMunpiaSearch(json){
   const list=json?.result?.searchNovelTabDtos;
@@ -102,10 +103,12 @@ function parseRidiSearch(json){
   const list=json?.books;
   return (Array.isArray(list)?list:[]).filter(n=>n&&n.title).map(n=>{
     const c=n.cover||{};
-    const tags=(Array.isArray(n.tags_info)?n.tags_info:[]).map(t=>t?.tag_name).filter(t=>t&&!_BOOK_TAG_SKIP.test(String(t).replace(/\s/g,'')));
+    const comic=/웹툰|만화/.test(n.parent_category_name||'');   // 작가 칸이 그림 작가라 표지로만 씀
+    const pub=String(n.publisher||'').replace(/㈜|\(주\)|\s/g,'');
+    const tags=(Array.isArray(n.tags_info)?n.tags_info:[]).map(t=>t?.tag_name).filter(t=>t&&!_BOOK_TAG_SKIP.test(String(t).replace(/\s/g,''))&&String(t).replace(/\s/g,'')!==pub);
     return {
-      title:_stripHtml(n.title).trim(), image:String(c.xxlarge||c.large||c.small||'').split('#')[0], source:'리디',
-      author:String(n.author||'').trim(), genres:parseGenres([n.category_name,...tags]),
+      title:_stripHtml(n.title).trim(), image:String(c.xxlarge||c.large||c.small||'').split('#')[0], source:'리디', comic,
+      author:comic?'':String(n.author||'').trim(), genres:comic?[]:parseGenres([n.category_name,...tags]),
       desc:cleanBookDesc(n.desc), publisher:String(n.publisher||'').trim(), detail:'',
     };
   });
@@ -478,8 +481,8 @@ function openCoverSearchModal(mode='convert', opts={}) {
   try{
     _coverModalMode = mode;
     const _titleEl = document.getElementById('coverModalTitle');
-    if(_titleEl) _titleEl.textContent = opts?.label || (mode === 'info' ? '책 정보 찾기' : '표지 검색');
-    setShown(document.getElementById('coverGoogleBtn'), mode !== 'info');   // 구글은 이미지 검색이라 책 정보 찾기에는 없음
+    if(_titleEl) _titleEl.textContent = opts?.label || (_isInfoMode() ? '책 정보 찾기' : '표지 검색');
+    setShown(document.getElementById('coverGoogleBtn'), !_isInfoMode());   // 구글은 이미지 검색이라 책 정보 찾기에는 없음
     // ★ ID 확정: index.html 실제 모달 ID = 'coverModal'
     const el = document.getElementById('coverModal');
     if(!el){ console.error('[openCoverSearchModal] #coverModal 없음'); return; }
@@ -496,10 +499,10 @@ function openCoverSearchModal(mode='convert', opts={}) {
       const manualTitle = titleEl?.value?.trim() || '';
       if(manualTitle){
         // ★ Phase 55: 제목 칸은 파일명 그대로('1-325 완결')라 검색어에서만 범위·완결 표기를 뺌 (일괄 변환과 같은 규칙)
-        titleInput = typeof cleanBatchTitle === 'function' ? (cleanBatchTitle(manualTitle) || manualTitle) : manualTitle;
+        titleInput = typeof batchMetaFromName === 'function' ? (batchMetaFromName(manualTitle).searchTitle || manualTitle) : manualTitle;
       } else {
         const files = (typeof S !== 'undefined') ? (S.txtFiles || []) : [];
-        if(files.length > 0) titleInput = extractSearchTitle(files[0].name);
+        if(files.length > 0) titleInput = typeof batchMetaFromName === 'function' ? batchMetaFromName(files[0].name).searchTitle : extractSearchTitle(files[0].name);
       }
     } else {
       // batch 탭: currentSearchTitle 또는 batch 탭 #batchTitle 입력창
@@ -530,7 +533,7 @@ function openCoverSearchModal(mode='convert', opts={}) {
       grid.replaceChildren();
       const hint = document.createElement('div');
       hint.classList.add('js-coversearch-hint');
-      hint.innerHTML = mode === 'info'
+      hint.innerHTML = _isInfoMode()
         ? '소설 제목을 입력하고 검색하면<br>문피아·노벨피아·리디·카카오페이지·네이버시리즈에서<br>작가·장르·소개를 찾아요'
         : '소설 제목을 입력하고 검색하면<br>문피아·네이버·리디·카카오페이지·노벨피아·구글에서 동시 검색해요';
       grid.appendChild(hint);
@@ -580,14 +583,14 @@ function runCoverSearch() {
     grid.replaceChildren();
     const loadingEl = document.createElement('div');
     loadingEl.className = 'cover-search-loading';
-    loadingEl.innerHTML = '<span class="spinner"></span> '+(_coverModalMode === 'info' ? '책 정보를 찾는 중...' : '소설 표지를 탐색하는 중...');
+    loadingEl.innerHTML = '<span class="spinner"></span> '+(_isInfoMode() ? '책 정보를 찾는 중...' : '소설 표지를 탐색하는 중...');
     grid.appendChild(loadingEl);
   }
 
   if(_searchAbortCtrl) _searchAbortCtrl.abort();
   _searchAbortCtrl = new AbortController();
 
-  const _ref = _searchAbortCtrl, _infoMode = _coverModalMode === 'info';
+  const _ref = _searchAbortCtrl, _infoMode = _isInfoMode();
   (_infoMode ? searchBookInfo(q) : searchAllPlatforms(q))
     .then(items => {
       if(_ref.signal.aborted) return;   // 그사이 창을 닫았거나 다시 검색함
@@ -602,7 +605,7 @@ function runCoverSearch() {
         return;
       }
       renderCoverSearchResults(items);
-      if(_infoMode) _autoApplyExactBook(items, q);
+      if(_coverModalMode === 'info') _autoApplyExactBook(items, q);
     })
     .catch(err => {
       if(err.name === 'AbortError') return;
@@ -695,15 +698,27 @@ async function fetchRidiCover(q){
 }
 
 // 책 정보만 찾기 — 다섯 사이트 동시 조회 (웹 이미지 폴백 없음)
-async function searchBookInfo(q){
+async function _collectBooks(q){
   const srcs=[['문피아',fetchMunpiaBooks], ['노벨피아',fetchNovelpiaBooks], ['리디',fetchRidiBooks], ['카카오페이지',fetchKakaoBooks], ['네이버시리즈',fetchNaverBooks]];
-  const ref=_searchAbortCtrl;
   const settled=await Promise.allSettled(srcs.map(([,fn])=>fn(q)));
   const miss=srcs.filter((x,i)=>settled[i].status==='rejected').map(([n])=>n);
   settled.forEach((r,i)=>{ if(r.status==='rejected') console.warn('[searchBookInfo]', srcs[i][0], r.reason?.message); });
   if(miss.length===srcs.length) throw new Error('어느 사이트도 응답하지 않았어요. 잠시 뒤 다시 시도해 주세요.');
+  const items=sortBookItems(settled.flatMap(r=>r.status==='fulfilled'?r.value.filter(it=>!it.comic).slice(0,6):[]).map(it=>({...it, image:_bookImageUrl(it)})), q);
+  return {items, miss};
+}
+async function searchBookInfo(q){
+  const ref=_searchAbortCtrl;
+  const {items, miss}=await _collectBooks(q);
   if(miss.length&&!ref?.signal.aborted) Toast.info(miss.join('·')+'에서는 응답이 없어 나머지 사이트에서만 찾았어요.');
-  return sortBookItems(settled.flatMap(r=>r.status==='fulfilled'?r.value.filter(it=>!it.comic).slice(0,6):[]).map(it=>({...it, image:_bookImageUrl(it)})), q);
+  return items;
+}
+// ★ Phase 57: 일괄 변환용 — 확실한 작품이면 hit, 비슷한 것만 있으면 'pick', 없으면 'none'(응답 없는 사이트가 있으면 'error')
+async function findExactBook(title, author){
+  const {items, miss}=await _collectBooks(title);
+  const hit=pickExactBook(items, title, author);
+  if(hit) return {state:'ok', hit:await loadBookInfo(hit)};
+  return {state:items.length?'pick':miss.length?'error':'none'};
 }
 // 노벨피아 이미지 서버는 바로 열리지 않아 weserv로 감쌈
 function _bookImageUrl(it){
@@ -874,7 +889,7 @@ function renderCoverSearchResults(items) {
   if(!grid) return;
   grid.replaceChildren(); // GC 친화적 초기화
 
-  const infoMode = _coverModalMode === 'info';
+  const infoMode = _isInfoMode();
   items.forEach((item, idx) => {
     if(!item.image && !infoMode) return;   // 책 정보 찾기에서는 표지 없는 작품도 고를 수 있음
 
@@ -937,6 +952,7 @@ function renderCoverSearchResults(items) {
       grid.querySelectorAll('.cover-search-card')
           .forEach(c => c.classList.remove('selected'));
       card.classList.add('selected');
+      if(_coverModalMode === 'batchinfo'){ const ref = _searchAbortCtrl; loadBookInfo(item).then(it => { if(ref?.signal.aborted) return; closeCoverSearchModal(); window.setBatchPickedBook?.(it); }); return; }
       if(infoMode){ _applyPickedBook(item).then(closeCoverSearchModal); return; }
       // 표지를 고르면 책 정보도 함께 — 일괄 변환은 지금 표지를 찾던 파일에만
       if(item.source && item.author){
