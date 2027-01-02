@@ -1137,6 +1137,9 @@ function setupEventDelegate(){
     pickEpubBooks: () => typeof pickBatchBooks==='function'&&pickBatchBooks('epub'),
     pickEpubBook: (el) => typeof pickBatchBook==='function'&&pickBatchBook(parseInt(el.dataset.idx,10),'epub'),
     googleBookAuthor: (el) => typeof googleBookAuthor==='function'&&googleBookAuthor(parseInt(el.dataset.idx,10), el.dataset.kind),   // ★ Phase 60
+    clearBookMemo: () => typeof clearBookMemo==='function'&&clearBookMemo(),   // ★ Phase 62
+    pickAuthorOnly: () => typeof pickAuthorOnly==='function'&&pickAuthorOnly(),   // ★ Phase 61
+    skipBatchBook: () => typeof skipBatchBook==='function'&&skipBatchBook(),
     toggleTxtPickOnly: () => typeof toggleBookPickOnly==='function'&&toggleBookPickOnly('txt'),   // ★ Phase 59
     toggleEpubPickOnly: () => typeof toggleBookPickOnly==='function'&&toggleBookPickOnly('epub'),
     saveEpubBookInfo: () => typeof saveEpubBookInfo==='function'&&saveEpubBookInfo(),

@@ -193,6 +193,18 @@ function pickExactBook(items, title, author){
   if(a) return hit.find(it=>bookTitleKey(it.author)===a)||null;
   return hit.length&&new Set(hit.map(it=>bookTitleKey(it.author)).filter(Boolean)).size<=1?hit[0]:null;
 }
+// ★ Phase 62: 고르기 창에 보일 만큼 비슷한 제목인가 — 포함하거나 두 글자 조각이 절반 넘게 겹침
+//   사이트는 같은 제목이 없으면 상관없는 작품도 돌려줌
+function isSimilarTitle(a, b){
+  const x=bookTitleKey(a), y=bookTitleKey(b);
+  if(!x||!y) return false;
+  if(y.includes(x)) return true;
+  if(x.includes(y)) return y.length>=x.length/2&&y.length>1;
+  const grams=s=>{ const m=new Map(); for(let i=0;i<s.length-1;i++){ const g=s.slice(i,i+2); m.set(g,(m.get(g)||0)+1); } return m; };
+  const p=grams(x), q=grams(y); let n=0;
+  for(const [g,c] of p) n+=Math.min(c, q.get(g)||0);
+  return 2*n/(x.length+y.length-2)>=0.5;
+}
 // 채울 칸만 — 비어 있거나 앞서 자동으로 넣은 값 그대로일 때 (직접 입력·수정한 값은 그대로)
 function planBookFields(cur, auto, info){
   const next={author:info?.author||'', genre:(info?.genres||[]).join(', '), desc:info?.desc||''};
@@ -482,7 +494,7 @@ function openCoverSearchModal(mode='convert', opts={}) {
     _coverModalMode = mode;
     const _titleEl = document.getElementById('coverModalTitle');
     if(_titleEl) _titleEl.textContent = opts?.label || (_isInfoMode() ? '책 정보 찾기' : '표지 검색');
-    setShown(document.getElementById('coverGoogleBtn'), !_isInfoMode());   // 구글은 이미지 검색이라 책 정보 찾기에는 없음
+    setShown(document.getElementById('bookPickBar'), mode === 'batchinfo');   // ★ Phase 61
     // ★ ID 확정: index.html 실제 모달 ID = 'coverModal'
     const el = document.getElementById('coverModal');
     if(!el){ console.error('[openCoverSearchModal] #coverModal 없음'); return; }
@@ -570,10 +582,10 @@ function runCoverSearch() {
     _googleBtn.addEventListener('click', () => {
       const currentQ = document.getElementById('coverSearchQ')?.value?.trim() || q;
       if(!currentQ) return;
-      window.open(
-        'https://www.google.com/search?q=' + encodeURIComponent(currentQ + ' 소설 표지')
-        + '&tbm=isch', '_blank', 'noopener,noreferrer'
-      );
+      // ★ Phase 61: 책 정보 찾기에서는 이미지 대신 작가 검색
+      const url = _isInfoMode() ? authorSearchUrl(currentQ)
+        : 'https://www.google.com/search?q=' + encodeURIComponent(currentQ + ' 소설 표지') + '&tbm=isch';
+      window.open(url, '_blank', 'noopener,noreferrer');
     });
   }
 
@@ -604,7 +616,8 @@ function runCoverSearch() {
         }
         return;
       }
-      renderCoverSearchResults(items);
+      if(_infoMode) _renderBookChoices(items, q, grid);
+      else renderCoverSearchResults(items);
       if(_coverModalMode === 'info') _autoApplyExactBook(items, q);
     })
     .catch(err => {
@@ -617,6 +630,25 @@ function runCoverSearch() {
         grid.appendChild(errEl);
       }
     });
+}
+
+// ★ Phase 62: 제목(또는 작가)이 비슷한 후보만 먼저 — 나머지는 단추를 눌러야 보임
+function _renderBookChoices(items, q, grid){
+  const near = items.filter(it => isSimilarTitle(q, it.title) || (bookTitleKey(q).length > 1 && bookTitleKey(it.author).includes(bookTitleKey(q))));
+  const rest = items.length - near.length;
+  if(near.length || !grid) renderCoverSearchResults(near.length ? near : items);
+  else{
+    const empty = document.createElement('div');
+    empty.className = 'cover-search-empty';
+    empty.textContent = '맞는 작품이 없어요. 구글 단추로 찾아보거나 제목을 바꿔 검색해 보세요.';
+    grid.replaceChildren(empty);
+  }
+  if(!rest || !grid) return;
+  const more = document.createElement('button');
+  more.type = 'button'; more.className = 'btn btn-ghost btn-sm book-more';
+  more.textContent = `제목이 다른 후보 ${rest}개 보기`;
+  more.addEventListener('click', () => renderCoverSearchResults(items));
+  grid.append(more);
 }
 
 // ── 외부 플랫폼 어댑터 종합 스캔 ──
@@ -713,12 +745,93 @@ async function searchBookInfo(q){
   if(miss.length&&!ref?.signal.aborted) Toast.info(miss.join('·')+'에서는 응답이 없어 나머지 사이트에서만 찾았어요.');
   return items;
 }
-// ★ Phase 57: 일괄 변환용 — 확실한 작품이면 hit, 비슷한 것만 있으면 'pick', 없으면 'none'(응답 없는 사이트가 있으면 'error')
+// ★ Phase 57: 일괄 변환용 — 확실한 작품이면 hit, 비슷한 것만 있으면 'pick', 없으면 'none'(아무것도 못 받고 응답 없는 사이트가 있으면 'error')
 async function findExactBook(title, author){
   const {items, miss}=await _collectBooks(title);
   const hit=pickExactBook(items, title, author);
   if(hit) return {state:'ok', hit:await loadBookInfo(hit)};
-  return {state:items.length?'pick':miss.length?'error':'none'};
+  // partial: 응답하지 않은 사이트가 있음 — 고르기는 바로 할 수 있게 하되 '못 찾음'으로 기록하지는 않음
+  return {state:items.some(it=>isSimilarTitle(title, it.title))?'pick':items.length||!miss.length?'none':'error', partial:miss.length>0};
+}
+// ── ★ Phase 62: 찾은 책 정보 저장해 두기 (이 브라우저의 IndexedDB) ──
+//   '제목|작가' → {info:{source,author,genres,desc}, at} 찾음 · {state:'pick'|'none', at} 못 찾음(30일 뒤 다시 물음)
+//   'f:경로|크기|수정 시각' → {cur} EPUB에 이미 있는 값 — 바뀌지 않은 파일은 다시 열지 않음
+const BOOK_MEMO_RETRY_MS=30*24*60*60*1000;
+function bookMemoKey(title, author){ return bookTitleKey(title)+'|'+bookTitleKey(author); }
+function bookFileKey(path, file){ return `f:${path}|${file.size}|${file.lastModified}`; }
+function findBookMemo(map, title, author, now=Date.now()){
+  const t=bookTitleKey(title), a=bookTitleKey(author); if(!t) return null;
+  const own=map.get(t+'|'+a);
+  if(own?.info) return own;
+  // EPUB에 작가를 채운 뒤에는 작가까지 넣어 찾으므로 — 같은 제목의 기록 가운데 그 작가
+  if(a) for(const [k,v] of map) if(v.info&&k.startsWith(t+'|')&&bookTitleKey(v.info.author)===a) return v;
+  return own&&now-own.at<BOOK_MEMO_RETRY_MS?own:null;
+}
+const _BOOK_DB='novelepub_books', _BOOK_STORE='books';
+let _bookDb=null, _bookMemoP=null;
+function _openBookDb(){
+  if(_bookDb) return Promise.resolve(_bookDb);
+  return new Promise((res,rej)=>{
+    const rq=indexedDB.open(_BOOK_DB,1);
+    rq.onupgradeneeded=()=>{ if(!rq.result.objectStoreNames.contains(_BOOK_STORE)) rq.result.createObjectStore(_BOOK_STORE); };
+    rq.onsuccess=()=>{ _bookDb=rq.result; _bookDb.onversionchange=()=>{ _bookDb?.close(); _bookDb=null; }; res(_bookDb); };
+    rq.onerror=()=>rej(rq.error);
+  });
+}
+// 한 번만 읽어 메모리에 둠 — 저장소를 못 쓰는 환경(사생활 보호 창 등)이면 이번에 연 동안만 기억
+function _bookMemo(){
+  return _bookMemoP||(_bookMemoP=(async()=>{
+    const map=new Map();
+    try{
+      const db=await _openBookDb();
+      await new Promise((res,rej)=>{
+        const rq=db.transaction(_BOOK_STORE).objectStore(_BOOK_STORE).openCursor();
+        rq.onsuccess=()=>{ const c=rq.result; if(!c) return res(); map.set(c.key,c.value); c.continue(); };
+        rq.onerror=()=>rej(rq.error);
+      });
+    }catch(e){ console.warn('[bookMemo] 읽기', e?.message); }
+    return map;
+  })());
+}
+async function _bookWrite(fn){
+  try{
+    const db=await _openBookDb();
+    await new Promise((res,rej)=>{ const tx=db.transaction(_BOOK_STORE,'readwrite'); fn(tx.objectStore(_BOOK_STORE)); tx.oncomplete=()=>res(); tx.onerror=tx.onabort=()=>rej(tx.error); });
+  }catch(e){ console.warn('[bookMemo] 쓰기', e?.message); }
+}
+async function getBookMemo(title, author){ return findBookMemo(await _bookMemo(), title, author); }
+// info가 없으면 못 찾은 상태(state)를, 둘 다 없으면 기록을 지움
+async function putBookMemo(title, author, {info, state}={}){
+  if(!bookTitleKey(title)) return;
+  const key=bookMemoKey(title, author), map=await _bookMemo();
+  const rec=info?{info:{source:info.source||'', author:info.author||'', genres:info.genres||[], desc:info.desc||''}, at:Date.now()}:state?{state, at:Date.now()}:null;
+  if(rec) map.set(key,rec); else map.delete(key);
+  await _bookWrite(st=>rec?st.put(rec,key):st.delete(key));
+}
+async function getBookFileMemo(path, file){ return (await _bookMemo()).get(bookFileKey(path, file))?.cur||null; }
+async function putBookFileMemo(path, file, cur){
+  const map=await _bookMemo(), key=bookFileKey(path, file), old=[...map.keys()].filter(k=>k.startsWith(`f:${path}|`)&&k!==key);
+  const rec={cur:{author:cur.author||'', genres:cur.genres||[], desc:cur.desc?'있음':''}};   // 비었는지만 알면 됨
+  old.forEach(k=>map.delete(k)); map.set(key,rec);
+  await _bookWrite(st=>{ old.forEach(k=>st.delete(k)); st.put(rec,key); });
+}
+async function clearBookMemo(){
+  const map=await _bookMemo(), n=[...map].filter(([k,v])=>v.info).length;
+  if(!map.size){ Toast.info('저장해 둔 책 정보가 없어요.'); return; }
+  if(!await Toast.confirm(`저장해 둔 책 정보 ${n}개와 찾지 못한 기록을 지울까요? 다음에는 사이트에서 다시 찾아요. EPUB에 저장한 내용은 그대로예요.`)) return;
+  map.clear();
+  await _bookWrite(st=>st.clear());
+  Toast.success('저장해 둔 책 정보를 지웠어요.');
+}
+// 일괄 변환용 — 기록이 있으면 사이트에 묻지 않음
+async function lookupBook(title, author){
+  const m=await getBookMemo(title, author);
+  if(m) return m.info?{state:'ok', hit:{...m.info}, memo:true}:{state:m.state, memo:true};
+  const r=await findExactBook(title, author);
+  // 작품 페이지를 못 읽어 소개가 빠진 정보는 기록하지 않음 — 다음에 다시
+  if(r.hit){ if(!_BOOK_DETAIL_PARSERS[r.hit.source]||r.hit._loaded) await putBookMemo(title, author, {info:r.hit}); }
+  else if(r.state!=='error'&&!r.partial) await putBookMemo(title, author, {state:r.state});
+  return r;
 }
 // 노벨피아 이미지 서버는 바로 열리지 않아 weserv로 감쌈
 function _bookImageUrl(it){
