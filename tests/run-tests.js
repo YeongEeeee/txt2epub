@@ -2582,6 +2582,11 @@ async function main(){
     check('[일괄 책정보] 제목·작가가 확실할 때만 자동 · 애매하면 직접 · 사이트가 응답하지 않으면 없음으로 단정하지 않음', got.join() === 'ok:가,pick,ok:나,pick,none,error', got.join());
     const h = readRoot('index.html'), ui = readRoot('ui-state.js'), cs = readRoot('cover-search.js');
     check('[일괄 책정보] 단추·위임·고르기 창', /id="batchBookBtn"[^>]*data-action="findBatchBookInfo" hidden/.test(h) && /id="batchBookPickBtn"[^>]*data-action="pickBatchBooks" hidden/.test(h) && /findBatchBookInfo: \(\)/.test(ui) && /pickBatchBooks: \(\)/.test(ui) && /pickBatchBook: \(el\)/.test(ui) && /batchinfo/.test(cs));
+    const cr = sandbox('cover-search.js', ['_stripHtml', 'cleanBookDesc', 'parseGenres', 'parseRidiSearch', 'bookTitleKey', '_BOOK_TAG_SKIP', '_BOOK_DESC_MAX']);
+    const rd = vm.runInContext('parseRidiSearch', cr)({ books: [{ title: '달빛탑', author: '그림', category_name: '판타지', parent_category_name: '웹툰' }, { title: '달빛탑', author: '글', category_name: '신무협', parent_category_name: '판타지 e북', publisher: '㈜가상사', tags_info: ['성장물', '평점4점이상', '10%할인', '30%', '~100화', '세트', '가상사', '20권이상'].map(tag_name => ({ tag_name })) }] });
+    check('[책정보] 리디 웹툰은 그림 작가라 책 정보에서 제외 · 판매용 태그·출판사는 장르 아님', rd[0].comic === true && rd[0].author === '' && !rd[1].comic && rd[1].genres.join() === '신무협,성장물', JSON.stringify(rd));
+    const BK = vm.runInContext('bookTitleKey', cr);
+    check('[책정보] 판매 표시([독점]·[단행본]·(이용권)·[D])만 무시하고 같은 제목으로', ['A.I. 닥터 [독점]', 'A.I. 닥터 [단행본]', '(이용권) A.I. 닥터', 'A.I. 닥터 [D]'].every(t => BK(t) === BK('AI닥터')) && BK('달빛탑 [개정판]') !== BK('달빛탑') && BK('달빛탑 외전') !== BK('달빛탑'));
   } catch (e) { check('[일괄 책정보] 실행', false, String(e && e.stack || e).slice(0, 300)); }
   // ── Phase 56 — TXT→EPUB 맞춤법: 기본 켜짐 · 변환 화면 스위치 · 결과 표시 ──
   try {

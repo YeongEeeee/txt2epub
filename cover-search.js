@@ -55,7 +55,7 @@ function extractSearchTitle(raw) {
 const _BOOK_DESC_MAX=4000;
 const _BOOK_SOURCE_ORDER={'문피아':0,'노벨피아':1,'리디':2,'카카오페이지':3,'네이버시리즈':4};
 // 판매용 표시라 장르가 아닌 리디 태그
-const _BOOK_TAG_SKIP=/^(?:e북|완결|연재중?|연재완결|웹소설|단행본|세트|무료|할인|기다리면무료|\d+권(?:이상|이하|미만)?|별점.*|리뷰.*)$/i;
+const _BOOK_TAG_SKIP=/^(?:e북|완결|연재중?|연재완결|웹소설|단행본|세트|무료|할인|기다리면무료|\d+권(?:이상|이하|미만)?|별점.*|평점.*|리뷰.*|세트|\d+%.*|~?\d+화.*)$/i;
 
 function _stripHtml(html){
   const ent={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
@@ -87,9 +87,9 @@ function parseGenres(v){
   }
   return out.slice(0,20);
 }
-// 제목 비교용 — 띄어쓰기·문장부호만 무시 ('[개정판]' 같은 꼬리표는 다른 작품으로 봄)
+// 제목 비교용 — 띄어쓰기·문장부호와 판매 표시('[독점]'·'[단행본]'·'(이용권)')만 무시 ('[개정판]' 같은 꼬리표는 다른 작품으로 봄)
 function bookTitleKey(t){
-  return String(t??'').normalize('NFC').toLowerCase().replace(/[\s.,!?~·:;'"“”‘’…\-–—_]/g,'');
+  return String(t??'').normalize('NFC').toLowerCase().replace(/[[(](?:독점|단행본|연재|이용권|완결|세트|완결 세트|d|e)[\])]/g,'').replace(/[\s.,!?~·:;'"“”‘’…\-–—_]/g,'');
 }
 function parseMunpiaSearch(json){
   const list=json?.result?.searchNovelTabDtos;
@@ -103,10 +103,12 @@ function parseRidiSearch(json){
   const list=json?.books;
   return (Array.isArray(list)?list:[]).filter(n=>n&&n.title).map(n=>{
     const c=n.cover||{};
-    const tags=(Array.isArray(n.tags_info)?n.tags_info:[]).map(t=>t?.tag_name).filter(t=>t&&!_BOOK_TAG_SKIP.test(String(t).replace(/\s/g,'')));
+    const comic=/웹툰|만화/.test(n.parent_category_name||'');   // 작가 칸이 그림 작가라 표지로만 씀
+    const pub=String(n.publisher||'').replace(/㈜|\(주\)|\s/g,'');
+    const tags=(Array.isArray(n.tags_info)?n.tags_info:[]).map(t=>t?.tag_name).filter(t=>t&&!_BOOK_TAG_SKIP.test(String(t).replace(/\s/g,''))&&String(t).replace(/\s/g,'')!==pub);
     return {
-      title:_stripHtml(n.title).trim(), image:String(c.xxlarge||c.large||c.small||'').split('#')[0], source:'리디',
-      author:String(n.author||'').trim(), genres:parseGenres([n.category_name,...tags]),
+      title:_stripHtml(n.title).trim(), image:String(c.xxlarge||c.large||c.small||'').split('#')[0], source:'리디', comic,
+      author:comic?'':String(n.author||'').trim(), genres:comic?[]:parseGenres([n.category_name,...tags]),
       desc:cleanBookDesc(n.desc), publisher:String(n.publisher||'').trim(), detail:'',
     };
   });
