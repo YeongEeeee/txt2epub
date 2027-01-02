@@ -105,6 +105,7 @@
       <div class="row">
         <label class="lbl" for="title">제목</label>
         <input class="inp" id="title" placeholder="소설 제목" data-input-action="liveUpdateCover">
+        <button class="btn-search" type="button" data-action="openCoverModal" data-mode="info" title="문피아·노벨피아·리디에서 작가·장르·소개 찾기">책 정보 찾기</button>
       </div>
       <div class="row">
         <label class="lbl" for="author">작가</label>
@@ -115,6 +116,18 @@
         <input class="inp" id="series" placeholder="시리즈명 (파일명 'N권'에서 자동 인식)">
         <input class="inp series-idx-inp" id="seriesIdx" type="number" min="0" max="999" placeholder="권" aria-label="시리즈 권 번호">
       </div>
+      <!-- ★ Phase 55: 책 소개·장르 — 필수가 아니라 접어 둠 (책 정보를 찾으면 펼침) -->
+      <details class="adv-box" id="bookInfoBox">
+        <summary>장르 · 소개 <span class="txt-meta-sm">서재 앱에 표시되는 책 정보</span></summary>
+        <div class="row">
+          <label class="lbl" for="bookGenre">장르</label>
+          <input class="inp" id="bookGenre" placeholder="쉼표로 구분 (예: 판타지, 회귀)">
+        </div>
+        <div class="row book-desc-row">
+          <label class="lbl" for="bookDesc">소개</label>
+          <textarea class="inp book-desc" id="bookDesc" rows="4" maxlength="4000" placeholder="책 소개"></textarea>
+        </div>
+      </details>
     </div>
     <!-- ② 장/화 분할 규칙 블록 (#patSection: 파일 로드 전 흐리게 표시 — Progressive Disclosure) -->
     <div class="meta-block is-idle" id="patSection"><!-- Phase 31: 첫 화면(스크립트 실행 전)부터 비활성 상태 — 파일 로드 시 setPatIdle(false) -->
@@ -280,7 +293,7 @@
         <div id="coverName" class="txt-green-sm"></div>
         <input type="file" id="coverIn" accept=".jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.avif" hidden>
         <div class="cover-url-row">
-          <button class="btn-search" data-action="openCoverModal" data-mode="convert" title="네이버·리디·카카오페이지·노벨피아에서 동시 검색">온라인 검색</button>
+          <button class="btn-search" data-action="openCoverModal" data-mode="convert" title="문피아·네이버·리디·카카오페이지·노벨피아에서 동시 검색">온라인 검색</button>
           <input class="cover-url-inp" id="coverUrlInp" placeholder="또는 이미지 URL" aria-label="표지 이미지 URL" data-input-action="previewCoverUrlConvert">
           <button class="btn-search" data-action="applyCoverUrl" data-inp="coverUrlInp" data-thumb="coverThumb" data-name="coverName" data-mode="convert">적용</button>
         </div>
@@ -419,7 +432,7 @@
     </div>
     <input type="file" id="batchCoverIn" accept=".jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.avif" multiple hidden>
     <div class="cover-search-row u-mt-8">
-      <button class="btn-search" data-action="openCoverModal" data-mode="batch" title="네이버·리디·노벨피아에서 표지 검색">표지 검색</button>
+      <button class="btn-search" data-action="openCoverModal" data-mode="batch" title="문피아·네이버·리디·노벨피아에서 표지 검색">표지 검색</button>
       <input class="cover-url-inp" id="batchTitle" placeholder="검색어 (비우면 첫 TXT 제목)" aria-label="일괄 변환 표지 검색어">
     </div>
     <div class="txt-meta-sm u-mt-6">또는 공통 표지 URL 직접 입력</div>
@@ -427,7 +440,7 @@
       <input class="cover-url-inp" id="batchCoverUrlInp" placeholder="이미지 URL 붙여넣기 (https://...)" data-input-action="previewCoverUrlBatch">
       <button class="btn-search" data-action="applyCoverUrl" data-inp="batchCoverUrlInp" data-mode="batch">적용</button>
     </div>
-    <div class="cover-search-hint">표지 검색으로 네이버·리디·노벨피아 결과를 볼 수 있어요</div>
+    <div class="cover-search-hint">표지 검색으로 문피아·네이버·리디·노벨피아 결과를 볼 수 있어요</div>
     <div class="sep-top"></div>
     <div class="row u-py-3"><span class="lbl u-w-80">챕터 정규식</span><input class="inp" id="batchPattern" placeholder="비워두면 자동 감지"></div>
     <div class="toggle-row u-py-6">
@@ -1434,7 +1447,7 @@
          ★ cover-modal-body-grid 클래스로 grid 레이아웃 적용 -->
     <div class="cover-modal-body cover-modal-body-grid" id="coverModalBody">
       <div class="cover-modal-hint">
-        소설 제목을 입력하고 검색하면<br>네이버 · 리디 · 카카오페이지 · 노벨피아 · 구글에서 동시 검색해요
+        소설 제목을 입력하고 검색하면<br>문피아 · 네이버 · 리디 · 카카오페이지 · 노벨피아 · 구글에서 동시 검색해요
       </div>
     </div>
 

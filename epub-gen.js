@@ -261,7 +261,7 @@ async function _epubWorkerMain(e){
     const{params,imageData,cssText,fontData=null}=e.data;
     const{title,author,chapters,illMapMeta,useItalic,showChTitle,
           compressionLevel,lang,uid,today,modified,
-          publisher='',series='',seriesIndex=0,
+          publisher='',series='',seriesIndex=0,description='',subjects=[],
           removeBlankLines=false,sceneBreak=false}=params;
     const prog=(pct,msg)=>self.postMessage({type:'progress',pct,msg});
     prog(5,'이미지 처리 중...');
@@ -378,6 +378,10 @@ async function _epubWorkerMain(e){
         '<meta name="calibre:series" content="'+escHtml(series)+'"/>\n'+
         (seriesIndex>0?'<meta name="calibre:series_index" content="'+seriesIndex+'"/>\n':'')
       : '';
+    // ★ Phase 55: 책 소개·장르 — 리더기 서재가 읽는 표준 항목 (비우면 태그 생략). XML에 못 쓰는 제어문자는 제거
+    const xmlText=t=>escHtml(String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,''));
+    const bookMeta=(description?'<dc:description>'+xmlText(description)+'</dc:description>\n':'')+
+      subjects.map(g=>'<dc:subject>'+xmlText(g)+'</dc:subject>\n').join('');
     // ★ Phase 14: 접근성 메타데이터 (EPUB Accessibility 1.1 / schema.org) — 스토어·도서관 검색, 보조기기 안내용
     const hasImages=imgStore.size>0;
     const a11yMeta=
@@ -389,7 +393,7 @@ async function _epubWorkerMain(e){
       '<meta property="schema:accessibilityFeature">readingOrder</meta>\n'+
       '<meta property="schema:accessibilityHazard">none</meta>\n'+
       '<meta property="schema:accessibilitySummary">'+escHtml('챕터별 제목 구조와 목차(nav)를 갖춘 텍스트 중심 전자책입니다.'+(hasImages?' 표지·삽화 이미지는 장식용으로 본문 이해에 필요하지 않습니다.':''))+'</meta>\n';
-    const opf=['<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">\n<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n<dc:title>'+escHtml(title)+'</dc:title>\n'+(String(author||'').trim()?'<dc:creator>'+escHtml(author)+'</dc:creator>\n':'')+'<dc:language>'+escHtml(lang)+'</dc:language>\n<dc:identifier id="uid">'+uid+'</dc:identifier>\n<dc:date>'+today+'</dc:date>\n<meta property="dcterms:modified">'+modified+'</meta>\n'+(publisher?'<dc:publisher>'+escHtml(publisher)+'</dc:publisher>\n':'')+seriesMeta+a11yMeta+(coverInfo?'<meta name="cover" content="cover_img"/>\n':'')+'\n</metadata>\n<manifest>\n<item id="css" href="style.css" media-type="text/css"/>\n<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\n<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n'];
+    const opf=['<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">\n<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n<dc:title>'+escHtml(title)+'</dc:title>\n'+(String(author||'').trim()?'<dc:creator>'+escHtml(author)+'</dc:creator>\n':'')+'<dc:language>'+escHtml(lang)+'</dc:language>\n<dc:identifier id="uid">'+uid+'</dc:identifier>\n<dc:date>'+today+'</dc:date>\n<meta property="dcterms:modified">'+modified+'</meta>\n'+(publisher?'<dc:publisher>'+escHtml(publisher)+'</dc:publisher>\n':'')+bookMeta+seriesMeta+a11yMeta+(coverInfo?'<meta name="cover" content="cover_img"/>\n':'')+'\n</metadata>\n<manifest>\n<item id="css" href="style.css" media-type="text/css"/>\n<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\n<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n'];
     manifestItems.forEach(it=>opf.push('<item id="'+it.id+'" href="'+it.href+'" media-type="'+it.mt+'"/>\n'));
     if(coverInfo) opf.push('<item id="cover_img" href="Images/'+coverInfo.filename+'" media-type="'+coverInfo.mt+'" properties="cover-image"/>\n');
     if(fontData&&fontData.ab&&fontData.name) opf.push('<item id="font_custom" href="Fonts/'+fontData.name+'" media-type="'+fontData.mt+'"/>\n');
@@ -805,7 +809,7 @@ function _releaseEpubWorker(worker, healthy){
 // P2-03: launchEpubWorker — Worker URL 누수 방지 + renderedBodies 제거
 // ══════════════════════════════════════════
 // ★ Phase 10: opts.signal(AbortSignal) — 중단 시 Worker 즉시 terminate + AbortError로 reject
-async function launchEpubWorker({ title, author, chapters, coverFile, illMap=[], useItalic=true, series='', seriesIndex=0 }, onProgress, opts={}){
+async function launchEpubWorker({ title, author, chapters, coverFile, illMap=[], useItalic=true, series='', seriesIndex=0, description='', subjects=[] }, onProgress, opts={}){
   const signal = opts?.signal || null;
   const abortErr = ()=>{ const err=new Error('사용자 중단'); err.name='AbortError'; return err; };
   if(signal?.aborted) throw abortErr();
@@ -944,6 +948,8 @@ async function launchEpubWorker({ title, author, chapters, coverFile, illMap=[],
           publisher,
           series: String(series||'').trim(),
           seriesIndex: Math.max(0, parseInt(seriesIndex,10)||0),
+          description: String(description||'').trim(),
+          subjects: (Array.isArray(subjects)?subjects:[]).map(g=>String(g||'').trim()).filter(Boolean),
           // ★ core.js genUID — crypto.randomUUID가 없는 비보안 컨텍스트(http://LAN IP 접속 등) 폴백 포함
           //   (이전: crypto.randomUUID 직접 호출 → http 환경에서 'randomUUID is not a function'으로 변환 실패)
           uid:   'urn:uuid:'+(typeof genUID==='function'?genUID():crypto.randomUUID()),

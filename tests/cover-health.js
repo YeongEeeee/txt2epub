@@ -16,9 +16,15 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 // adapter: cover-search.js 함수 이름 / marker: 어댑터가 파싱에 쓰는 표식
 const CHECKS = [
-  // ★ Phase 24: 리디 Next.js 개편 — __NEXT_DATA__ 안 { title, thumbnail: { xxlarge } } 객체
-  { adapter: 'fetchRidiCover',        url: q => `https://ridibooks.com/search?q=${encodeURIComponent(q)}&adult_exclude=n`,
-    marker: /__NEXT_DATA__[\s\S]*"thumbnail":\{[^}]*"xxlarge"/, need: '__NEXT_DATA__ … "thumbnail":{…"xxlarge"}' },
+  // ★ Phase 55: 리디 — __NEXT_DATA__가 사라져 사이트 검색 JSON으로 교체
+  { adapter: 'fetchRidiBooks',        url: q => `https://ridibooks.com/apps/search/search?site=ridi-store&where=book&what=instant&size=6&adult_exclude=n&keyword=${encodeURIComponent(q)}`,
+    marker: /"books":\s*\[[\s\S]*"xxlarge"/, need: '"books":[{…"cover":{"xxlarge"}}]' },
+  // ★ Phase 55: 문피아 검색 JSON
+  { adapter: 'fetchMunpiaBooks',      url: q => `https://www.munpia.com/api/v1/main/search?query=${encodeURIComponent(q)}&tab=ALL&sort=SIMILARITY&novelType=ALL&finishedOnly=false&adultMode=false&page=0&size=10`,
+    marker: /"searchNovelTabDtos":\s*\[\s*\{[\s\S]*"story"/, need: '"result":{"searchNovelTabDtos":[{…"story"}]}' },
+  // ★ Phase 55: 노벨피아 작품 페이지 — 소개·태그
+  { adapter: 'parseNovelpiaDetail',   url: () => 'https://novelpia.com/novel/383409',
+    marker: /writer-tag[\s\S]*synopsis-story|synopsis-story[\s\S]*writer-tag/, need: '.synopsis-story · .writer-tag' },
   // ★ Phase 24: 카카오페이지 CSR 전환 — bff 검색 API JSON (Workers 경유 시 403일 수 있음 → ⚠️ 처리)
   { adapter: 'fetchKakaoCover',       url: q => `https://bff-page.kakao.com/api/gateway/api/v2/search/series?keyword=${encodeURIComponent(q)}&category_uid=0&sort_type=ACCURACY&page=0&size=25`,
     headers: { Referer: 'https://page.kakao.com/' },

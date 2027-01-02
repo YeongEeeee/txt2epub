@@ -1,4 +1,8 @@
-// NovelEPUB CORS 프록시 Worker v8
+// NovelEPUB CORS 프록시 Worker v9
+// v9 (Phase 55 — 책 정보 검색):
+//   - 검색 사이트 허용 목록에 www.munpia.com 추가 (작가·장르·소개·표지 검색 JSON)
+//   - 이미지 허용 목록에 cdn1·cdn2.munpia.com 추가 (문피아 표지)
+//   - 그 밖의 동작은 v8과 같음
 // v8 (Phase 24 — 표지 검색 카카오페이지 복구):
 //   - 검색 사이트 허용 목록에 bff-page.kakao.com 추가
 //     카카오페이지 검색 페이지가 완전 CSR로 바뀌어 결과는 bff 검색 API(JSON)로만 옴
@@ -42,7 +46,7 @@ const IMAGE_CDNS = [
   'naver.net',
   'pstatic.net',
   'an2-img.amz.wtchn.net',
-  'img.munpia.com',
+  'img.munpia.com', 'cdn1.munpia.com', 'cdn2.munpia.com',
   'hibook.co.kr',
   'novelpia.com',
   'pinimg.com',
@@ -55,6 +59,7 @@ const SEARCH_SITES = [
   'ridibooks.com',
   'page.kakao.com', 'bff-page.kakao.com', 'dapi.kakao.com', 'search.daum.net',
   'novelpia.com',
+  'www.munpia.com',
   'www.bing.com', 'duckduckgo.com',
   'www.google.com',
 ];
