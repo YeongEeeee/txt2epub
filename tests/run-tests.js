@@ -2583,6 +2583,28 @@ async function main(){
   } catch (e) {
     check('[Phase45] 실행', false, String(e && e.stack || e).slice(0, 500));
   }
+  // ── Phase 62 — 찾은 책 정보 저장해 두기 · 제목이 다른 후보 숨기기 ──
+  try {
+    const c = sandbox('cover-search.js', ['bookTitleKey', 'bookMemoKey', 'findBookMemo', 'bookFileKey', 'isSimilarTitle', 'BOOK_MEMO_RETRY_MS']);
+    const K = vm.runInContext('bookMemoKey', c), FM = vm.runInContext('findBookMemo', c), SIM = vm.runInContext('isSimilarTitle', c), FK = vm.runInContext('bookFileKey', c);
+    const day = 864e5, now = 1e12, m = new Map(), info = (author, source = '리디') => ({ source, author, genres: ['판타지'], desc: 'd' });
+    m.set(K('달빛 탑', ''), { info: info('가'), at: 0 }); m.set(K('별탑', '나'), { info: info('나'), at: 0 }); m.set(K('없는탑', ''), { state: 'pick', at: now - 10 * day }); m.set(K('옛탑', ''), { state: 'none', at: now - 40 * day });
+    const g = (t, a) => { const r = FM(m, t, a, now); return r ? r.info?.author || r.state : null; };
+    check('[책정보 저장] 띄어쓰기만 다른 제목도 · EPUB에 작가를 채운 뒤에도 · 못 찾은 기록은 30일만 · 작가가 다르거나 모르면 쓰지 않음',
+      [g('달빛탑', ''), g('달빛탑', '가'), g('달빛탑', '다른이'), g('별탑', '나'), g('별탑', ''), g('없는탑', ''), g('옛탑', ''), g('', '')].join() === '가,가,,나,,pick,,', [g('달빛탑', ''), g('달빛탑', '가'), g('달빛탑', '다른이'), g('별탑', '나'), g('별탑', ''), g('없는탑', ''), g('옛탑', ''), g('', '')].join());
+    check('[책정보 저장] 파일 구분: 경로·크기·수정 시각', FK('a/b.epub', { size: 10, lastModified: 5 }) === 'f:a/b.epub|10|5');
+    const yes = [['달빛 탑', '달빛탑'], ['달빛 탑', '달빛 탑 외전'], ['달빛 탑', '달빛 탑 [개정판]'], ['회귀한 대마법사의 탑', '회귀한 대마법사의 탑은'], ['아카데미의 검술 강사가 되었다', '아카데미 검술강사가 되었다']];
+    const no = [['불임 치료 센터', '마법 센터 관리인'], ['삼국지 여포전', '대체역사 조조'], ['AI 대마법사', 'AI 수선'], ['달빛 탑', '탑'], ['전 그냥 내 집 마련이 꿈인데요', '꿈'], ['달빛 탑', '']];
+    check('[후보] 비슷한 제목만 · 크게 다른 제목은 숨김', yes.every(([a, b]) => SIM(a, b)) && !no.some(([a, b]) => SIM(a, b)), JSON.stringify([yes.filter(([a, b]) => !SIM(a, b)), no.filter(([a, b]) => SIM(a, b))]));
+    const L = async (memo, live, au = '') => { const puts = []; let calls = 0; const x = sandbox('cover-search.js', ['lookupBook'], { getBookMemo: async () => memo, putBookMemo: async (...z) => puts.push(z), findExactBook: async () => { calls++; return live; }, _BOOK_DETAIL_PARSERS: { 네이버시리즈: 1 } }); const r = await vm.runInContext('lookupBook', x)('t', au); return [r.state, !!r.memo, calls, puts.length].join(); };
+    check('[책정보 저장] 기록이 있으면 사이트에 묻지 않음 · 응답 없음·덜 읽은 정보는 기록하지 않음',
+      [await L({ info: info('가') }, null), await L({ state: 'pick' }, null), await L(null, { state: 'ok', hit: info('가') }), await L(null, { state: 'pick' }), await L(null, { state: 'error' }), await L(null, { state: 'none', partial: true }), await L(null, { state: 'ok', hit: info('가', '네이버시리즈') }), await L(null, { state: 'ok', hit: { ...info('가', '네이버시리즈'), _loaded: true } })].join(' ') === 'ok,true,0,0 pick,true,0,0 ok,false,1,1 pick,false,1,1 error,false,1,0 none,false,1,0 ok,false,1,0 ok,false,1,1');
+    const MB = vm.runInContext('mergeBatchBook', sandbox('convert.js', ['mergeBatchBook'])), same = MB({ cur: { author: '가', genres: ['무협'], desc: '' } }, '', { source: '리디', author: '가', genres: ['무협'], desc: '' });
+    const BC = vm.runInContext('batchBookCounts', sandbox('convert.js', ['batchBookCounts']));
+    check('[책정보 저장] 더 채울 것이 없는 EPUB은 저장 대상에서 뺌', same.book.state === 'same' && JSON.stringify(BC([same])) === '{"auto":[],"pick":[],"ok":[]}');
+    const h = readRoot('index.html'), ui = readRoot('ui-state.js'), cv = readRoot('convert.js'), cs = readRoot('cover-search.js');
+    check('[책정보 저장] 연결: 일괄 찾기·직접 고르기·작가 입력이 기록을 쓰고, 설정에서 지우기', /r=await lookupBook\(/.test(cv) && /_rememberPick\(/.test(cv) && /data-action="clearBookMemo"/.test(h) && /clearBookMemo: \(\)/.test(ui) && /제목이 다른 후보/.test(cs));
+  } catch (e) { check('[책정보 저장] 실행', false, String(e && e.stack || e).slice(0, 300)); }
   // ── Phase 61 — 직접 고르기에는 언제나 구글 · 고르기 창에서 작가만 넣기·건너뛰기 ──
   try {
     const c = sandbox('convert.js', ['bookRowTools', 'pickBarState']);
@@ -2646,9 +2668,9 @@ async function main(){
     check('[일괄 책정보] 개수: 아직·응답 없음은 자동 대상, 애매·없음은 직접 대상', JSON.stringify(N([{}, undefined, { book: { state: 'error' } }, { book: { state: 'ok' } }, { book: { state: 'pick' } }, { book: { state: 'none' } }])) === JSON.stringify({ auto: [0, 1, 2], pick: [4, 5], ok: [3] }));
 
     const mk = (title, author) => ({ title, author, source: '리디', desc: 'd', genres: [] });
-    const run = async (items, miss, t, au) => { const x = sandbox('cover-search.js', ['bookTitleKey', 'sortBookItems', 'pickExactBook', 'findExactBook', '_BOOK_SOURCE_ORDER'], { _collectBooks: async () => ({ items, miss }), loadBookInfo: async it => it }); const r = await vm.runInContext('findExactBook', x)(t, au); return r.state + (r.hit ? ':' + r.hit.author : ''); };
-    const got = [await run([mk('달빛탑', '가')], [], '달빛탑', ''), await run([mk('달빛탑', '가'), mk('달빛탑', '나')], [], '달빛탑', ''), await run([mk('달빛탑', '가'), mk('달빛탑', '나')], [], '달빛탑', '나'), await run([mk('달빛탑 외전', '가')], [], '달빛탑', ''), await run([], [], '달빛탑', ''), await run([], ['리디'], '달빛탑', '')];
-    check('[일괄 책정보] 제목·작가가 확실할 때만 자동 · 애매하면 직접 · 사이트가 응답하지 않으면 없음으로 단정하지 않음', got.join() === 'ok:가,pick,ok:나,pick,none,error', got.join());
+    const run = async (items, miss, t, au) => { const x = sandbox('cover-search.js', ['bookTitleKey', 'sortBookItems', 'pickExactBook', 'isSimilarTitle', 'findExactBook', '_BOOK_SOURCE_ORDER'], { _collectBooks: async () => ({ items, miss }), loadBookInfo: async it => it }); const r = await vm.runInContext('findExactBook', x)(t, au); return r.state + (r.hit ? ':' + r.hit.author : ''); };
+    const got = [await run([mk('달빛탑', '가')], [], '달빛탑', ''), await run([mk('달빛탑', '가'), mk('달빛탑', '나')], [], '달빛탑', ''), await run([mk('달빛탑', '가'), mk('달빛탑', '나')], [], '달빛탑', '나'), await run([mk('달빛탑 외전', '가')], [], '달빛탑', ''), await run([], [], '달빛탑', ''), await run([], ['리디'], '달빛탑', ''), await run([mk('엉뚱한 작품', '가')], ['리디'], '달빛탑', '')];
+    check('[일괄 책정보] 제목·작가가 확실할 때만 자동 · 애매하면 직접 · 사이트가 응답하지 않으면 없음으로 단정하지 않음', got.join() === 'ok:가,pick,ok:나,pick,none,error,none', got.join());
     const h = readRoot('index.html'), ui = readRoot('ui-state.js'), cs = readRoot('cover-search.js');
     check('[일괄 책정보] 단추·위임·고르기 창', /id="batchBookBtn"[^>]*data-action="findBatchBookInfo" hidden/.test(h) && /id="batchBookPickBtn"[^>]*data-action="pickBatchBooks" hidden/.test(h) && /findBatchBookInfo: \(\)/.test(ui) && /pickBatchBooks: \(\)/.test(ui) && /pickBatchBook: \(el\)/.test(ui) && /batchinfo/.test(cs));
     const cr = sandbox('cover-search.js', ['_stripHtml', 'cleanBookDesc', 'parseGenres', 'parseRidiSearch', 'bookTitleKey', '_BOOK_TAG_SKIP', '_BOOK_DESC_MAX']);

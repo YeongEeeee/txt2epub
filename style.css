@@ -722,6 +722,7 @@ body.modal-open .page-tabs{
 .cover-modal-body{overflow-y:auto;flex:1;padding:14px 16px;overscroll-behavior:contain;min-height:0}
 .cover-modal-body-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;align-content:start}
 .book-pick-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 16px;border-top:1px solid var(--border);font-size:var(--fs-sm);color:var(--text2);flex-shrink:0}   /* ★ Phase 61 */
+.book-more{grid-column:1/-1;justify-self:center}
 .book-pick-bar>span{flex:1 1 200px}
 .cover-modal-hint{grid-column:1/-1;text-align:center;padding:40px 0;color:var(--text2);font-size:var(--fs-base);line-height:1.7}
 .cover-search-loading,.cover-search-empty{grid-column:1/-1;text-align:center;padding:32px 0;color:var(--text2);font-size:var(--fs-base)}
