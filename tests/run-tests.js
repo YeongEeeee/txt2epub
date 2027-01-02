@@ -340,6 +340,7 @@ async function main(){
       compressionLevel: 6, lang: 'ko', uid: 'urn:uuid:00000000-0000-4000-8000-000000000000',
       today: '2026-10-17', modified: '2026-10-17T00:00:00Z',
       publisher: meta.publisher || '', series: meta.series || '', seriesIndex: meta.seriesIndex || 0,
+      description: meta.description || '', subjects: meta.subjects || [],
       removeBlankLines: false,
     };
     const imageData = meta.withImages
@@ -358,11 +359,13 @@ async function main(){
 
   // 4-1. 기본 + 출판사 + 시리즈 + 계층 목차
   {
-    const e = await buildEpubFor('08_volume_hier.txt', { title: '계층 테스트', publisher: '테스트 출판', series: '테스트 시리즈', seriesIndex: 2 });
+    const e = await buildEpubFor('08_volume_hier.txt', { title: '계층 테스트', publisher: '테스트 출판', series: '테스트 시리즈', seriesIndex: 2, description: '첫 줄 <b> & "따옴표"\n둘째 줄\u0008', subjects: ['판타지', '회귀 & 빙의'] });
     check('[EPUB] mimetype 첫 항목·무압축', e.buf.slice(30, 38).toString() === 'mimetype' && e.buf.readUInt16LE(8) === 0);
     check('[EPUB] container.xml OCF 네임스페이스', (await e.zip.file('META-INF/container.xml').async('string')).includes('xmlns="urn:oasis:names:tc:opendocument:xmlns:container"'));
     check('[EPUB] dcterms:modified 존재', /<meta property="dcterms:modified">\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ<\/meta>/.test(e.opf));
     check('[EPUB] dc:publisher 설정값 반영', e.opf.includes('<dc:publisher>테스트 출판</dc:publisher>'));
+    check('[EPUB] 책 소개 dc:description — 줄바꿈 유지·XML 이스케이프·제어문자 제거', e.opf.includes('<dc:description>첫 줄 &lt;b&gt; &amp; &quot;따옴표&quot;\n둘째 줄</dc:description>'), (e.opf.match(/<dc:description>[\s\S]*?<\/dc:description>/) || [''])[0]);
+    check('[EPUB] 장르 dc:subject 여러 개', e.opf.includes('<dc:subject>판타지</dc:subject>\n<dc:subject>회귀 &amp; 빙의</dc:subject>'));
     check('[EPUB] belongs-to-collection', e.opf.includes('<meta property="belongs-to-collection" id="series">테스트 시리즈</meta>'));
     check('[EPUB] group-position', e.opf.includes('<meta refines="#series" property="group-position">2</meta>'));
     check('[EPUB] calibre:series(_index)', e.opf.includes('<meta name="calibre:series" content="테스트 시리즈"/>') && e.opf.includes('<meta name="calibre:series_index" content="2"/>'));
@@ -382,6 +385,7 @@ async function main(){
   {
     const e = await buildEpubFor('01_je_n_hwa.txt', { title: '평면 테스트' });
     check('[EPUB] 출판사 비우면 dc:publisher 생략', !e.opf.includes('<dc:publisher>'));
+    check('[EPUB] 소개·장르 비우면 태그 생략', !e.opf.includes('dc:description') && !e.opf.includes('dc:subject'));
     check('[EPUB] 시리즈 비우면 컬렉션 메타 생략', !e.opf.includes('belongs-to-collection') && !e.opf.includes('calibre:series'));
     check('[EPUB] 평면 목차 ol 1개', (e.nav.split('epub:type="landmarks"')[0].match(/<ol>/g) || []).length === 1);
     check('[EPUB] 평면 ncx dtb:depth=1', e.ncx.includes('<meta name="dtb:depth" content="1"/>'));
@@ -2552,6 +2556,45 @@ async function main(){
     app.JSZip = JSZip;
   } catch (e) {
     check('[Phase45] 실행', false, String(e && e.stack || e).slice(0, 500));
+  }
+  // ── Phase 55 — 책 정보 검색 (문피아 · 노벨피아 · 리디) ──
+  try {
+    const c = sandbox('cover-search.js', ['_BOOK_DESC_MAX', '_BOOK_SOURCE_ORDER', '_BOOK_TAG_SKIP', '_stripHtml', 'cleanBookDesc', 'parseGenres', 'bookTitleKey', 'parseMunpiaSearch', 'parseRidiSearch', 'parseNovelpiaSearch', 'parseNovelpiaDetail', 'sortBookItems', 'pickExactBook', 'planBookFields']);
+    const F = n => vm.runInContext(n, c), J = x => JSON.stringify(x);
+    const mun = F('parseMunpiaSearch')({ code: 'M000_00000', result: { searchNovelTabDtos: [
+      { title: '전지적 독자 시점', author: '싱숑', mainGenre: '현대판타지', subGenre: '판타지', novelId: 104753, coverUrl: 'https://cdn1.munpia.com/v2/files/cover/a', story: '오직 나만이,\r\n이 세계의 결말을 알고 있다.', tag: ['성좌', '판타지'], itemType: 'NOVEL' },
+      { title: '전지적 독자 시점[개정판]', author: 'over91', mainGenre: '팬픽·패러디', subGenre: '', novelId: 1, coverUrl: '', story: '', tag: null },
+      { itemType: 'AD' } ] } });
+    check('[책정보] 문피아 JSON — 작가·장르(태그 중복 제거)·소개·표지', mun.length === 2 && mun[0].author === '싱숑' && J(mun[0].genres) === J(['현대판타지', '판타지', '성좌']) && mun[0].desc === '오직 나만이,\n이 세계의 결말을 알고 있다.' && mun[0].image.startsWith('https://cdn1.munpia.com') && mun[0].source === '문피아' && mun[1].image === '', J(mun));
+    const ridi = F('parseRidiSearch')({ books: [{ b_id: '2351054927', title: '전지적 투자 시점', author: '필로스', publisher: 'Arete', category_name: '현대 판타지', tags_info: [{ tag_name: '현대판타지' }, { tag_name: '경영물' }, { tag_name: 'e북' }, { tag_name: '20권이상' }, { tag_name: '연재완결' }], cover: { small: 's', xxlarge: 'https://img.ridicdn.net/cover/2351054927/xxlarge#1' }, desc: '<b>&lt;책소개&gt;</b>\n\n병원에서 내린 선고,<br>시한부 &amp; 인생.' }] });
+    check('[책정보] 리디 JSON — 판매용 태그 제외 · <책소개> 머리글 제거 · 표지 해시 제거', ridi[0].image === 'https://img.ridicdn.net/cover/2351054927/xxlarge' && J(ridi[0].genres) === J(['현대 판타지', '경영물']) && ridi[0].desc === '병원에서 내린 선고,\n시한부 & 인생.' && ridi[0].author === '필로스', J(ridi));
+    const np = F('parseNovelpiaSearch')({ data: { search_result: [{ novel_no: '455733', novel_name: '판타지에 지구 요리를 풀었다', mem_nick: '미연시깎는노인', novel_thumb: '', novel_thumb_all: '/imagebox/cover/x_ori.file' }, { novel_no: '7', novel_name: '표지 없음', mem_nick: 'a', novel_thumb: '/img/none_user.png' }] } });
+    check('[책정보] 노벨피아 검색 JSON — 작가·상세 번호 · 표지 없는 작품은 image 비움', np.length === 2 && np[0].author === '미연시깎는노인' && np[0].detail === 'https://novelpia.com/novel/455733' && /cover/.test(np[0].image) && np[1].image === '', J(np));
+    const nd = F('parseNovelpiaDetail')('<div class="synopsis active"><div class="synopsis-story">\n   "제우스?"<br>\n"북벌 &amp; 직전"<br><br>그거, 다 고증인데.\n</div></div><p class="writer-tag"><span class="tag">#판타지</span>\n<span class="tag">#하렘</span><span class="tag">+나만의태그</span></p><p class="writer-tag"><span class="tag">#다른작품</span></p>');
+    check('[책정보] 노벨피아 작품 페이지 — 소개 줄바꿈 · 첫 태그 묶음만', nd.desc === '"제우스?"\n"북벌 & 직전"\n\n그거, 다 고증인데.' && J(nd.genres) === J(['판타지', '하렘']), J(nd));
+    check('[책정보] 모르는 응답이면 빈 목록 (예외 없음)', [null, {}, { result: null }, { books: 3 }, []].every(x => F('parseMunpiaSearch')(x).length === 0 && F('parseRidiSearch')(x).length === 0 && F('parseNovelpiaSearch')(x).length === 0) && F('parseNovelpiaDetail')('').desc === '');
+    check('[책정보] 장르 입력 나누기 — 쉼표·#·줄바꿈, 중복·빈 값 제거', J(F('parseGenres')(' 판타지, #회귀 #빙의,,판타지\n대체 역사 ')) === J(['판타지', '회귀', '빙의', '대체 역사']));
+    const q = '전지적 독자시점';
+    const mixed = [{ title: '전지적 투자 시점', source: '리디' }, { title: '전지적 독자 시점', source: '리디' }, { title: '전지적 독자 시점[개정판]', source: '문피아' }, { title: '전지적 독자 시점', source: '문피아', author: '싱숑' }];
+    check('[책정보] 제목이 같은 것 먼저 · 같은 순위는 문피아→노벨피아→리디', J(F('sortBookItems')(mixed, q).map(x => x.source + x.title)) === J(['문피아전지적 독자 시점', '리디전지적 독자 시점', '문피아전지적 독자 시점[개정판]', '리디전지적 투자 시점']));
+    const P = (it, t, a) => F('pickExactBook')(it, t, a);
+    check('[책정보] 자동 채우기 — 제목이 같을 때만 · 작가를 알면 작가도 같아야 · 작가가 갈리면 안 함',
+      P(mixed, q, '')?.source === '문피아' && P(mixed, '전지적', '') === null && P([{ title: '귀환', author: '가', source: '문피아' }, { title: '귀환', author: '나', source: '리디' }], '귀환', '') === null
+      && P([{ title: '귀환', author: '가', source: '문피아' }, { title: '귀환', author: '나', source: '리디' }], '귀환', '나')?.source === '리디' && P([{ title: '귀환', author: '가', source: '문피아' }], '귀환', '다') === null);
+    const info = { author: '싱숑', genres: ['판타지'], desc: '소개' };
+    check('[책정보] 직접 입력한 값은 덮어쓰지 않음 · 앞서 자동으로 넣은 값은 바꿈',
+      J(F('planBookFields')({ author: '', genre: '', desc: '' }, {}, info)) === J({ author: '싱숑', genre: '판타지', desc: '소개' })
+      && J(F('planBookFields')({ author: '내 작가', genre: '내 장르', desc: '' }, {}, info)) === J({ desc: '소개' })
+      && J(F('planBookFields')({ author: '옛', genre: '고침', desc: '옛 소개' }, { author: '옛', genre: '옛 장르', desc: '옛 소개' }, info)) === J({ author: '싱숑', desc: '소개' }));
+    const html = readRoot('index.html'), conv = readRoot('convert.js'), cs = readRoot('cover-search.js'), gen = readRoot('epub-gen.js');
+    check('[책정보] 화면 — 찾기 버튼·장르·소개 칸(레이블 연결)', /data-action="openCoverModal" data-mode="info"/.test(html) && /for="bookGenre"/.test(html) && /id="bookGenre"/.test(html) && /for="bookDesc"/.test(html) && /<textarea[^>]*id="bookDesc"/.test(html));
+    check('[책정보] 초기화·작업 저장·복원에 장르·소개 포함', (conv.match(/\['title','author','series','seriesIdx','bookGenre','bookDesc','pattern'\]/g) || []).length === 4 && /bookGenre:val\('bookGenre'\), bookDesc:val\('bookDesc'\)/.test(conv));
+    check('[책정보] 단일·분할·일괄 변환 모두 소개·장르 전달', (conv.match(/description:\(/g) || []).length === 3 && (conv.match(/subjects:/g) || []).length === 3 && /description: *String\(description/.test(gen));
+    check('[책정보] 리디는 새 검색 주소 · 문피아 추가 (표지 검색에도)', /ridibooks\.com\/apps\/search\/search\?/.test(cs) && /www\.munpia\.com\/api\/v1\/main\/search\?/.test(cs) && /\['munpia', +fetchMunpiaCover\]/.test(cs) && !/getElementById\('__NEXT_DATA__'\)/.test(cs));
+    const wk = readRoot('Claude outputs/cors-proxy-worker-v9.js');
+    check('[책정보] Worker v9 — 문피아 검색·표지 허용', /'www\.munpia\.com'/.test(wk) && /'cdn1\.munpia\.com'/.test(wk) && /Worker v9/.test(wk.split('\n')[0]));
+  } catch (e) {
+    console.error(e); check('[책정보] 모듈 로드', false, String(e && e.stack || e).slice(0, 300));
   }
   if(UPDATE){
     fs.writeFileSync(GOLDEN, JSON.stringify(golden, null, 2) + '\n', 'utf8');

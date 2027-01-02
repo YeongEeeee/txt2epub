@@ -8,7 +8,7 @@
 /* global EPUB_FOLDER_AUDIT_MAX, EPUB_BACKUP_DIR, epubFolderEntry, ensureFolderPermission, epubBackupStamp, overwriteFolderEpub, checkEpubResult, epubProblemText, keepOriginalBackup, Toast, EventBus, S, B, _sStore, _bStore, yieldToMain, RecoverableError,
    escHtml, escAttr, sortKey, smartSortFiles, splitChapters, buildChaptersFromTocItems,
    getCachedChapters, previewToc, extractChNum, bestPat,
-   buildEpub, JSZip, getCssVar,
+   parseGenres, buildEpub, JSZip, getCssVar,
    updateBtmBar, updateFeedFromToc, updateSettingsSummary, renderTocItems,
    updateTocStat, updateTocEditBanner, _saveTocSnapshot,
    _chaptersCache, _chaptersCacheKey, _fullRawLines, _autoSplitLines, _autoSplitActive,
@@ -1783,6 +1783,9 @@ async function startConvert(){
         // ★ 시리즈 메타 (EPUB3 belongs-to-collection + calibre:series)
         series:(document.getElementById('series')?.value||'').trim(),
         seriesIndex:parseInt(document.getElementById('seriesIdx')?.value||'0',10)||0,
+        // ★ Phase 55: 책 소개·장르 (dc:description · dc:subject)
+        description:(document.getElementById('bookDesc')?.value||'').trim(),
+        subjects:parseGenres(document.getElementById('bookGenre')?.value),
       },
       (pct,msg)=>setProgress(40+Math.round(pct*0.52), msg),
       {signal:ac.signal, writable:streamTarget?.writable||null}
@@ -2355,7 +2358,8 @@ async function startSplit(){
     try{
       // ★ 분할 EPUB은 원제목을 시리즈로, 파트 순번을 권 번호로 기록 → 리더기 서재에서 묶여 보임
       const blob=await buildEpub({title:partTitle,author,chapters:part,coverFile:pi===0?coverFile:null,illMap:[],useItalic,
-        series:title,seriesIndex:pi+1},null);
+        series:title,seriesIndex:pi+1,
+        description:(document.getElementById('bookDesc')?.value||'').trim(),subjects:parseGenres(document.getElementById('bookGenre')?.value)},null);
       blobs.push({name:partTitle+'.epub',blob});
       div.className='split-item done';
       document.getElementById('sps_'+pi).textContent=(blob.size/1024/1024).toFixed(1)+'MB';
@@ -3971,6 +3975,23 @@ function _openNextBatchCover(){
 }
 // 공통 '표지 검색' 버튼으로 열면 공통 표지 (cover-search.js가 호출)
 window.clearBatchCoverTarget=function(){ _batchCoverTarget=null; _batchCoverQueue=[]; };
+// ★ Phase 55: 표지를 고른 작품의 작가·장르·소개도 그 파일에 — 직접 고쳤거나 파일명에 있던 작가는 그대로
+//   loading: 노벨피아처럼 작품 페이지를 더 읽는 곳 (표지 적용과 따로 끝남)
+window.setBatchBookInfo=async function(item, loading){
+  const i=_batchCoverTarget, f=i!=null?(B.txtFiles||[])[i]:null;
+  if(!f) return;   // 공통 표지는 여러 작품에 쓰이므로 책 정보를 넣지 않음
+  const info=(await loading)||item;
+  if((B.txtFiles||[])[i]!==f) return;   // 그사이 파일 목록이 바뀜
+  const meta={...(B.meta||{})}, own={...(meta[i]||{})};
+  if(info.desc) own.desc=info.desc;
+  if(info.genres?.length) own.genres=info.genres;
+  if(info.author&&!_batchMetaFor(i).author){
+    own.author=info.author;
+    const el=document.getElementById('bauthor_'+i); if(el) el.value=info.author;
+  }
+  meta[i]=own;
+  _bStore.set({meta});
+};
 // 일괄 변환 표지 검색 결과 적용 (cover-search.js selectSearchedCover → window.setBatchSelectedCover)
 //   이전: 이 함수가 없어 S.batch.coverMap['selected']에만 넣고 끝 — 변환은 B.coverMap·urlCoverFile만 보므로 검색 표지가 쓰이지 않았음
 window.setBatchSelectedCover=function(fileObj){
@@ -4304,7 +4325,8 @@ async function startBatch(onlyIdx, onlyEpubIdx){
         // ★ 파일명에서 시리즈명·권 번호 자동 추출 ('작품 3권.txt' → 작품 / 3)
         const sm=parseSeriesFromName(f.name);
         const blob=await buildEpub({title,author,chapters,coverFile:cover,illMap:[],useItalic:useItalicBatch,
-          series:sm?.series||'',seriesIndex:sm?.index||0},
+          series:sm?.series||'',seriesIndex:sm?.index||0,
+          description:(B.meta||{})[i]?.desc||'',subjects:(B.meta||{})[i]?.genres||[]},
           pct=>{document.getElementById('bpb_'+i).style.width=(30+pct*0.7)+'%';});
         B.results.push({name:batchEpubName(title, i, B.results),blob,idx:i,spell:spellCnt});
         if(item)item.className='batch-item done';
@@ -4594,7 +4616,7 @@ async function resetAll(){
   setShown(document.getElementById('txtInfo'),false);
   document.getElementById('illTags').innerHTML='';
   document.getElementById('manualIlls').innerHTML='';
-  ['title','author','series','seriesIdx','pattern'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  ['title','author','series','seriesIdx','bookGenre','bookDesc','pattern'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   ['tocPanel','progWrap','resultBox','errBox'].forEach(id=>document.getElementById(id)?.classList.remove('show'));
 }
 
@@ -4703,7 +4725,7 @@ async function _saveSessionNow(){
       v:1, savedAt:Date.now(),
       files:[...S.txtFiles],
       tocItems:_sessionTocEdited?JSON.parse(JSON.stringify(S.tocItems||[])):null,
-      meta:{title:val('title'), author:val('author'), series:val('series'), seriesIdx:val('seriesIdx'), pattern:val('pattern')},
+      meta:{title:val('title'), author:val('author'), series:val('series'), seriesIdx:val('seriesIdx'), bookGenre:val('bookGenre'), bookDesc:val('bookDesc'), pattern:val('pattern')},
       cover:(S.coverFile instanceof Blob)?S.coverFile:null,
     });
   }catch(e){ console.warn('[session] 저장 실패:', e?.name||e); }
@@ -4753,7 +4775,7 @@ async function restoreSession(ses){
       typeof updateTocEditBanner==='function'&&updateTocEditBanner();
     }
     const m=ses.meta||{};
-    ['title','author','series','seriesIdx','pattern'].forEach(id=>{
+    ['title','author','series','seriesIdx','bookGenre','bookDesc','pattern'].forEach(id=>{
       const el=document.getElementById(id);
       if(el&&typeof m[id]==='string'&&m[id]) el.value=m[id];
     });
@@ -4769,7 +4791,7 @@ async function restoreSession(ses){
 
 // 메타데이터 입력도 자동 저장 대상
 function setupSessionAutosave(){
-  ['title','author','series','seriesIdx','pattern'].forEach(id=>{
+  ['title','author','series','seriesIdx','bookGenre','bookDesc','pattern'].forEach(id=>{
     document.getElementById(id)?.addEventListener('input', ()=>scheduleSessionSave());
   });
   setTimeout(()=>{ offerSessionRestore(); }, 700);   // launchQueue(.txt로 실행)가 먼저 처리되도록 잠시 뒤
@@ -4801,7 +4823,7 @@ function resetConvertTxt(){
   setShown(document.getElementById('txtFileList'),false);
   const sl=document.getElementById('txtSortList'); if(sl) sl.innerHTML='';
   document.getElementById('tocPanel')?.classList.remove('show');
-  ['title','author','series','seriesIdx','pattern'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['title','author','series','seriesIdx','bookGenre','bookDesc','pattern'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   setShown(document.getElementById('convertResetBar'),false);
   // ★ Phase 33: 감지 결과 상자는 숨기지 않고 빈 안내로 되돌림 (S.tocItems=[] 구독 → updateFeedFromToc)
   // ★ Phase 16: 하단 바는 S.txtFiles=[] 구독 알림으로 갱신
