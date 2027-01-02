@@ -4223,6 +4223,8 @@ async function findBatchBookInfo(kind='txt'){
   if(!same()) return;
   const txt=[n.ok?`${n.ok}개를 찾았어요`:'', n.name?`${n.name}개는 파일명의 작가만 넣었어요`:'', n.full?`${n.full}개는 이미 있어요`:'', n.pick+n.none?`${n.pick+n.none}개는 직접 골라 주세요`:'', n.error?`${n.error}개는 사이트 응답이 없었어요`:'', n.bad?`${n.bad}개는 읽지 못했어요`:''].filter(Boolean).join(' · ');
   if(run.dead) Toast.warn('사이트가 계속 응답하지 않아 멈췄어요. 잠시 뒤 다시 누르면 이어서 찾아요.', 6000);
+  const extNote=typeof bookExtNotice==='function'?bookExtNotice():'';   // ★ Phase 66
+  if(extNote) Toast.info(extNote, 8000);
   if(txt) (n.ok?Toast.success:Toast.info)('책 정보 — '+txt+(n.memo?` (${n.memo}개는 저장해 둔 기록 사용)`:''), 5000);
 }
 // 찾은 책 정보만 EPUB에 저장 — 맞춤법은 고치지 않음 ('변환 시작'은 둘 다)

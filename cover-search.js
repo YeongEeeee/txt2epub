@@ -53,7 +53,7 @@ function extractSearchTitle(raw) {
 //     detail: 소개·장르가 검색 응답에 없어 작품 페이지를 더 읽어야 하는 곳 (노벨피아·카카오페이지·네이버시리즈)
 // ══════════════════════════════════════════
 const _BOOK_DESC_MAX=4000;
-const _BOOK_SOURCE_ORDER={'문피아':0,'노벨피아':1,'리디':2,'카카오페이지':3,'네이버시리즈':4};
+const _BOOK_SOURCE_ORDER={'문피아':0,'노벨피아':1,'리디':2,'카카오페이지':3,'네이버시리즈':4,'조아라':5};
 // 판매용 표시라 장르가 아닌 리디 태그
 const _BOOK_TAG_SKIP=/^(?:e북|완결|연재중?|연재완결|웹소설|단행본|세트|무료|할인|기다리면무료|\d+권(?:이상|이하|미만)?|별점.*|평점.*|리뷰.*|세트|\d+%.*|~?\d+화.*)$/i;
 
@@ -127,6 +127,29 @@ function parseNovelpiaSearch(json){
     };
   });
 }
+// ★ Phase 66: 노벨피아 검색 화면이 쓰는 목록 — 작가·태그·소개가 한 번에 옴 (작품 페이지를 따로 읽지 않음)
+function parseNovelpiaList(json){
+  const arr=v=>{ if(Array.isArray(v)) return v; try{ const x=JSON.parse(v||'[]'); return Array.isArray(x)?x:[]; }catch(e){ return []; } };
+  return (Array.isArray(json?.list)?json.list:[]).filter(n=>n&&n.novel_name).map(n=>({
+    title:_stripHtml(n.novel_name).trim(), source:'노벨피아',
+    image:/\/(?:imagebox|novel_cover|cover)\//i.test(n.novel_thumb_all||'')?n.novel_thumb_all:'',
+    author:String(n.writer_nick||'').trim(), genres:parseGenres(arr(n.novel_genre)), desc:cleanBookDesc(n.novel_story), publisher:'',
+    detail:'', adult:Number(n.novel_age)>=19, _loaded:true,
+  }));
+}
+// ★ Phase 66: 조아라 검색 화면에서 읽은 카드 (확장 프로그램 background.js readJoaraPage)
+//   패러디는 원작과 제목이 같은 일이 많아 작가를 모르면 자동으로 채우지 않음 (pickExactBook)
+const _JOARA_CATEGORY={'현판':'현대판타지','로판':'로맨스판타지'};
+function parseJoaraCards(json){
+  return (Array.isArray(json?.list)?json.list:[]).filter(n=>n&&n.title).map(n=>{
+    const cat=String(n.category||'').trim();
+    return {
+      title:_stripHtml(n.title).trim(), source:'조아라', image:/^https:\/\/cf-image\.joara\.com\//.test(n.image||'')?n.image:'',
+      author:String(n.author||'').trim(), genres:parseGenres([_JOARA_CATEGORY[cat]||cat,...(Array.isArray(n.keywords)?n.keywords:[])]),
+      desc:cleanBookDesc(n.desc), publisher:'', detail:'', parody:cat==='패러디',
+    };
+  });
+}
 function parseNovelpiaDetail(html){
   const h=String(html||'');
   const story=h.match(/<div[^>]*class="[^"]*\bsynopsis-story\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
@@ -191,7 +214,8 @@ function pickExactBook(items, title, author){
   const hit=sortBookItems(items,title).filter(it=>bookTitleKey(it.title)===key);
   const a=bookTitleKey(author);
   if(a) return hit.find(it=>bookTitleKey(it.author)===a)||null;
-  return hit.length&&new Set(hit.map(it=>bookTitleKey(it.author)).filter(Boolean)).size<=1?hit[0]:null;
+  const own=hit.filter(it=>!it.parody);
+  return own.length&&new Set(own.map(it=>bookTitleKey(it.author)).filter(Boolean)).size<=1?own[0]:null;
 }
 // ★ Phase 62: 고르기 창에 보일 만큼 비슷한 제목인가 — 포함하거나 두 글자 조각이 절반 넘게 겹침
 //   사이트는 같은 제목이 없으면 상관없는 작품도 돌려줌
@@ -546,7 +570,7 @@ function openCoverSearchModal(mode='convert', opts={}) {
       const hint = document.createElement('div');
       hint.classList.add('js-coversearch-hint');
       hint.innerHTML = _isInfoMode()
-        ? '소설 제목을 입력하고 검색하면<br>문피아·노벨피아·리디·카카오페이지·네이버시리즈에서<br>작가·장르·소개를 찾아요'
+        ? '소설 제목을 입력하고 검색하면<br>문피아·노벨피아·리디·카카오페이지·네이버시리즈'+(bookExtReady()?'·조아라':'')+'에서<br>작가·장르·소개를 찾아요'
         : '소설 제목을 입력하고 검색하면<br>문피아·네이버·리디·카카오페이지·노벨피아·구글에서 동시 검색해요';
       grid.appendChild(hint);
     }
@@ -717,7 +741,14 @@ async function fetchRidiBooks(q){
   const text=await proxyFetch(`https://ridibooks.com/apps/search/search?site=ridi-store&where=book&what=instant&size=6&adult_exclude=n&keyword=${_adapterQuery(q)}`);
   return parseRidiSearch(JSON.parse(text));
 }
+// ★ Phase 66: 사이트 검색 화면의 목록을 먼저 — 최근 글 순서라 제목이 가까운 것부터 추림. 응답이 없으면 이전 주소로
 async function fetchNovelpiaBooks(q){
+  try{
+    const json=JSON.parse(await proxyFetch('https://novelpia.com/proc/novel?cmd=novel_search&page=1&rows=30&search_type=all&search_val='+_adapterQuery(q)
+      +'&novel_type=&start_count_book=&end_count_book=&novel_age=&start_days=&sort_col=last_viewdate&novel_genre=&block_out=0&block_stop=0&is_contest=0&is_complete=&is_challenge=0&list_display=list'));
+    if(!Array.isArray(json?.list)) throw new Error('모르는 응답');
+    return sortBookItems(parseNovelpiaList(json), q).slice(0,6);
+  }catch(e){ console.warn('[fetchNovelpiaBooks] 새 주소 실패, 이전 주소로:', e?.message); }
   return parseNovelpiaSearch(await _proxyPostJson('https://novelpia.com/proc/novelsearch/'+encodeURIComponent(q)));
 }
 async function fetchMunpiaCover(q){
@@ -739,9 +770,63 @@ async function _collectBooks(q){
   const items=sortBookItems(settled.flatMap(r=>r.status==='fulfilled'?r.value.filter(it=>!it.comic).slice(0,6):[]).map(it=>({...it, image:_bookImageUrl(it)})), q);
   return {items, miss};
 }
+// ── ★ Phase 66: 확장 프로그램 (extension/) — 설치한 PC에서만. 노벨피아는 내 로그인 상태로(19금 포함), 조아라는 검색 화면을 읽음 ──
+//   확장이 없으면 아무것도 하지 않음
+function bookExtReady(){ return typeof document!=='undefined'&&!!document.documentElement?.dataset?.novelepubExt; }
+const _BOOK_EXT_SITES=[['노벨피아','novelpia',parseNovelpiaList], ['조아라','joara',parseJoaraCards]];
+const _extStat={};   // 사이트별 {fails 잇따른 실패, n 답한 횟수, adult 19금을 본 적 있음, login 로그인 안내가 보임}
+let _extSeq=0;
+function _askBookExt(site, q, timeout=90000){
+  return new Promise((resolve,reject)=>{
+    const id='b'+(++_extSeq)+'-'+Date.now();
+    const end=()=>{ clearTimeout(timer); window.removeEventListener('message', on); };
+    const on=e=>{
+      const m=e.data;
+      if(e.source!==window||m?.novelepub!=='from-ext'||m.id!==id) return;
+      end();
+      if(m.error) reject(new Error(m.error)); else resolve(m.data);
+    };
+    const timer=setTimeout(()=>{ end(); reject(new Error('확장 프로그램 응답 없음')); }, timeout);
+    window.addEventListener('message', on);
+    window.postMessage({novelepub:'to-ext', id, site, q}, location.origin);
+  });
+}
+// → {items, miss:[답하지 않은 사이트]} · 잇따라 4번 실패한 사이트는 페이지를 새로 열 때까지 묻지 않음
+async function collectExtBooks(q){
+  const items=[], miss=[];
+  if(!bookExtReady()) return {items, miss};
+  await Promise.all(_BOOK_EXT_SITES.map(async ([name, site, parse])=>{
+    const st=_extStat[site]||(_extStat[site]={fails:0, n:0, adult:false, login:false});
+    if(st.fails>=4){ miss.push(name); return; }
+    try{
+      const data=await _askBookExt(site, q), list=parse(data);
+      st.fails=0; st.n++; st.login=!!data?.login;
+      if(list.some(it=>it.adult)) st.adult=true;
+      items.push(...sortBookItems(list, q).slice(0,6).map(it=>({...it, image:_bookImageUrl(it)})));
+    }catch(e){ st.fails++; miss.push(name); console.warn('[collectExtBooks]', name, e?.message); }
+  }));
+  return {items, miss};
+}
+// 찾기가 끝난 뒤 알릴 것 — 로그인하지 않아 19금이 빠졌을 때
+function bookExtNotice(){
+  const out=[], n=_extStat.novelpia, j=_extStat.joara;
+  if(n&&n.n>=5&&!n.adult) out.push('노벨피아에서 19금 결과가 한 번도 없었어요 — 크롬에서 노벨피아 로그인·성인인증을 확인해 주세요');
+  if(j?.login) out.push('조아라에 로그인하면 성인 작품도 찾아요');
+  for(const [name, site] of _BOOK_EXT_SITES) if(_extStat[site]?.fails>=4) out.push(name+'가 계속 응답하지 않아 건너뛰었어요');
+  return out.join(' · ');
+}
+function _mergeBooks(a, b, q){
+  const seen=new Set();
+  return sortBookItems([...a, ...b], q).filter(it=>{ const k=[it.source, bookTitleKey(it.title), bookTitleKey(it.author)].join('|'); return !seen.has(k)&&seen.add(k); });
+}
 async function searchBookInfo(q){
   const ref=_searchAbortCtrl;
-  const {items, miss}=await _collectBooks(q);
+  const ext=collectExtBooks(q);
+  let base;
+  try{ base=await _collectBooks(q); }
+  catch(e){ const x=await ext; if(!x.items.length) throw e; return x.items; }
+  const x=await ext;
+  const items=_mergeBooks(base.items, x.items, q), miss=[...new Set([...base.miss, ...x.miss])];
   if(miss.length&&!ref?.signal.aborted) Toast.info(miss.join('·')+'에서는 응답이 없어 나머지 사이트에서만 찾았어요.');
   return items;
 }
@@ -750,8 +835,23 @@ async function findExactBook(title, author){
   const {items, miss}=await _collectBooks(title);
   const hit=pickExactBook(items, title, author);
   if(hit) return {state:'ok', hit:await loadBookInfo(hit)};
+  // ★ Phase 66: 다른 사이트에서 못 찾은 책만 확장 프로그램으로 — 작가가 갈려 애매한 책은 더 물어도 정해지지 않으므로 제외
+  const key=bookTitleKey(title), split=!author&&items.some(it=>bookTitleKey(it.title)===key);
+  let ext=false;
+  if(bookExtReady()&&!split){
+    const x=await findExtBook(title, author);
+    if(x.hit) return x;
+    ext=x.ext; if(x.state==='pick') return {...x, partial:miss.length>0};
+  }
   // partial: 응답하지 않은 사이트가 있음 — 고르기는 바로 할 수 있게 하되 '못 찾음'으로 기록하지는 않음
-  return {state:items.some(it=>isSimilarTitle(title, it.title))?'pick':items.length||!miss.length?'none':'error', partial:miss.length>0};
+  return {state:items.some(it=>isSimilarTitle(title, it.title))?'pick':items.length||!miss.length?'none':'error', partial:miss.length>0, ext};
+}
+// 확장 프로그램으로만 찾기 → ext: 두 사이트가 모두 답함 (기록해 두면 다시 묻지 않음)
+async function findExtBook(title, author){
+  const {items, miss}=await collectExtBooks(title), ext=!miss.length;
+  const hit=pickExactBook(items, title, author);
+  if(hit) return {state:'ok', hit, ext};
+  return {state:items.some(it=>isSimilarTitle(title, it.title))?'pick':'none', ext};
 }
 // ── ★ Phase 62: 찾은 책 정보 저장해 두기 (이 브라우저의 IndexedDB) ──
 //   '제목|작가' → {info:{source,author,genres,desc}, at} 찾음 · {state:'pick'|'none', at} 못 찾음(30일 뒤 다시 물음)
@@ -801,10 +901,10 @@ async function _bookWrite(fn){
 }
 async function getBookMemo(title, author){ return findBookMemo(await _bookMemo(), title, author); }
 // info가 없으면 못 찾은 상태(state)를, 둘 다 없으면 기록을 지움
-async function putBookMemo(title, author, {info, state}={}){
+async function putBookMemo(title, author, {info, state, ext}={}){
   if(!bookTitleKey(title)) return;
   const key=bookMemoKey(title, author), map=await _bookMemo();
-  const rec=info?{info:{source:info.source||'', author:info.author||'', genres:info.genres||[], desc:info.desc||''}, at:Date.now()}:state?{state, at:Date.now()}:null;
+  const rec=info?{info:{source:info.source||'', author:info.author||'', genres:info.genres||[], desc:info.desc||''}, at:Date.now()}:state?{state, at:Date.now(), ...(ext?{ext:true}:{})}:null;
   if(rec) map.set(key,rec); else map.delete(key);
   await _bookWrite(st=>rec?st.put(rec,key):st.delete(key));
 }
@@ -826,11 +926,19 @@ async function clearBookMemo(){
 // 일괄 변환용 — 기록이 있으면 사이트에 묻지 않음
 async function lookupBook(title, author){
   const m=await getBookMemo(title, author);
-  if(m) return m.info?{state:'ok', hit:{...m.info}, memo:true}:{state:m.state, memo:true};
+  if(m?.info) return {state:'ok', hit:{...m.info}, memo:true};
+  if(m){
+    // ★ Phase 66: 확장을 설치하기 전에 못 찾은 책 — 다른 사이트에는 다시 묻지 않고 확장으로만
+    if(m.ext||!bookExtReady()) return {state:m.state, memo:true};
+    const x=await findExtBook(title, author);
+    if(x.hit) await putBookMemo(title, author, {info:x.hit});
+    else if(x.ext) await putBookMemo(title, author, {state:m.state==='pick'?'pick':x.state, ext:true});
+    return x.hit?x:{state:m.state==='pick'?'pick':x.state};
+  }
   const r=await findExactBook(title, author);
   // 작품 페이지를 못 읽어 소개가 빠진 정보는 기록하지 않음 — 다음에 다시
   if(r.hit){ if(!_BOOK_DETAIL_PARSERS[r.hit.source]||r.hit._loaded) await putBookMemo(title, author, {info:r.hit}); }
-  else if(r.state!=='error'&&!r.partial) await putBookMemo(title, author, {state:r.state});
+  else if(r.state!=='error'&&!r.partial) await putBookMemo(title, author, {state:r.state, ext:r.ext});
   return r;
 }
 // 노벨피아 이미지 서버는 바로 열리지 않아 weserv로 감쌈
